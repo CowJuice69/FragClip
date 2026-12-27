@@ -1,0 +1,271 @@
+import type {
+  AnalyzeResult,
+  Clip,
+  DownloadResult,
+  InstallToolsResult,
+  Job,
+  JobsResponse,
+  MatchDetail,
+  MatchSummary,
+  PresetsResponse,
+  RenderResult,
+  Settings,
+  Status,
+  SteamCredentialsPayload,
+  SteamStatus,
+  SyncResult,
+  UploadResult,
+} from './types';
+
+/**
+ * Erro normalizado da API.
+ * - `status === 0` significa que o servidor local não respondeu (rede / proxy).
+ * - `detail` é sempre a mensagem em pt-BR pronta para exibir.
+ * - `body` guarda o JSON original (ex.: `{ detail, needs_url: true }`).
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: string;
+  readonly body: unknown;
+
+  constructor(status: number, detail: string, body?: unknown) {
+    super(detail);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+    this.body = body;
+  }
+
+  /** `true` quando o backend local não pôde ser contactado. */
+  get isNetwork(): boolean {
+    return this.status === 0;
+  }
+
+  /** `true` quando o backend pede uma URL direta da demo (422 + needs_url). */
+  get needsUrl(): boolean {
+    if (this.body && typeof this.body === 'object' && 'needs_url' in this.body) {
+      return Boolean((this.body as { needs_url?: unknown }).needs_url);
+    }
+    return false;
+  }
+}
+
+export function toApiError(error: unknown, fallback = 'Algo deu errado. Tente novamente.'): ApiError {
+  if (error instanceof ApiError) return error;
+  if (error instanceof Error && error.message) return new ApiError(0, error.message);
+  return new ApiError(0, fallback);
+}
+
+function extractDetail(body: unknown, fallback: string): string {
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>;
+    const detail = record.detail;
+    if (typeof detail === 'string' && detail.trim()) return detail.trim();
+    if (Array.isArray(detail)) {
+      // Erros de validação do FastAPI: [{ loc, msg, type }]
+      const parts = detail
+        .map((item) => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item === 'object' && 'msg' in item) {
+            const msg = (item as { msg?: unknown }).msg;
+            if (typeof msg === 'string') return msg;
+          }
+          return null;
+        })
+        .filter((part): part is string => Boolean(part));
+      if (parts.length) return parts.join(' · ');
+    }
+    if (detail && typeof detail === 'object') {
+      const nested = (detail as { message?: unknown }).message;
+      if (typeof nested === 'string' && nested.trim()) return nested.trim();
+    }
+    if (typeof record.message === 'string' && record.message.trim()) return record.message.trim();
+  }
+  if (typeof body === 'string' && body.trim().length > 0 && body.trim().length <= 200 && !body.trim().startsWith('<')) {
+    return body.trim();
+  }
+  return fallback;
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  body?: unknown;
+  formData?: FormData;
+  signal?: AbortSignal;
+}
+
+const OFFLINE_MESSAGE = 'Não foi possível falar com o servidor local.';
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  let body: BodyInit | undefined;
+
+  if (options.formData) {
+    body = options.formData;
+  } else if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.body);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: options.method ?? 'GET',
+      headers,
+      body,
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError(0, OFFLINE_MESSAGE);
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  let text = '';
+  try {
+    text = await response.text();
+  } catch {
+    text = '';
+  }
+
+  let parsed: unknown = undefined;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = text;
+    }
+  }
+
+  if (!response.ok) {
+    // Proxy do Vite / gateway sem corpo (ou HTML) => backend local fora do ar.
+    const emptyish =
+      parsed === undefined ||
+      (typeof parsed === 'string' && (parsed.trim() === '' || parsed.trim().startsWith('<')));
+    if (response.status >= 500 && emptyish) {
+      throw new ApiError(0, OFFLINE_MESSAGE);
+    }
+    const fallback = `O servidor respondeu com erro ${response.status}.`;
+    throw new ApiError(response.status, extractDetail(parsed, fallback), parsed);
+  }
+
+  if (parsed === undefined) {
+    throw new ApiError(0, OFFLINE_MESSAGE);
+  }
+  return parsed as T;
+}
+
+function list<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+export interface RenderPayload {
+  moment_ids?: string[];
+  preset?: string;
+  resolution?: string;
+}
+
+/** Monta a URL de download do EDL (usada em `<a download>`). */
+export function buildEdlUrl(matchId: string, preset?: string, momentIds?: string[]): string {
+  const params = new URLSearchParams();
+  if (preset) params.set('preset', preset);
+  const ids = (momentIds ?? []).filter(Boolean);
+  if (ids.length) {
+    // Contrato: `moment_ids=m_1,m_2` (lista separada por vírgulas).
+    params.set('moment_ids', ids.join(','));
+  }
+  const query = params.toString();
+  return `/api/matches/${encodeURIComponent(matchId)}/edl${query ? `?${query}` : ''}`;
+}
+
+export const api = {
+  // ---- status / steam ----
+  async getStatus(): Promise<Status> {
+    return request<Status>('/api/status');
+  },
+  putSteamCredentials(payload: SteamCredentialsPayload): Promise<{ steam: SteamStatus }> {
+    return request<{ steam: SteamStatus }>('/api/steam/credentials', { method: 'PUT', body: payload });
+  },
+  syncSteam(): Promise<SyncResult> {
+    return request<SyncResult>('/api/steam/sync', { method: 'POST', body: {} });
+  },
+  addMatchByCode(shareCode: string): Promise<{ match: MatchSummary }> {
+    return request<{ match: MatchSummary }>('/api/matches/code', {
+      method: 'POST',
+      body: { share_code: shareCode },
+    });
+  },
+
+  // ---- partidas ----
+  async getMatches(): Promise<MatchSummary[]> {
+    const data = await request<{ matches?: MatchSummary[] }>('/api/matches');
+    return list<MatchSummary>(data?.matches);
+  },
+  getMatch(id: string): Promise<MatchDetail> {
+    return request<MatchDetail>(`/api/matches/${encodeURIComponent(id)}`);
+  },
+  analyzeMatch(id: string, steamid?: string): Promise<AnalyzeResult> {
+    return request<AnalyzeResult>(`/api/matches/${encodeURIComponent(id)}/analyze`, {
+      method: 'POST',
+      body: steamid ? { steamid } : {},
+    });
+  },
+  downloadDemo(id: string, url?: string): Promise<DownloadResult> {
+    return request<DownloadResult>(`/api/matches/${encodeURIComponent(id)}/download`, {
+      method: 'POST',
+      body: url ? { url } : {},
+    });
+  },
+  renderHighlights(id: string, payload: RenderPayload): Promise<RenderResult> {
+    return request<RenderResult>(`/api/matches/${encodeURIComponent(id)}/render`, {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  async uploadDemo(file: File): Promise<UploadResult> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return request<UploadResult>('/api/matches/upload', { method: 'POST', formData: form });
+  },
+
+  // ---- jobs ----
+  async getJobs(limit = 50): Promise<JobsResponse> {
+    const data = await request<Partial<JobsResponse>>(`/api/jobs?limit=${limit}`);
+    const jobs = list<Job>(data?.jobs);
+    const running =
+      data?.running ?? jobs.find((job) => job.status === 'running') ?? null;
+    const queued =
+      typeof data?.queued === 'number'
+        ? data.queued
+        : jobs.filter((job) => job.status === 'queued').length;
+    return { jobs, running, queued };
+  },
+
+  // ---- biblioteca ----
+  async getLibrary(): Promise<Clip[]> {
+    const data = await request<{ clips?: Clip[] }>('/api/library');
+    return list<Clip>(data?.clips);
+  },
+  deleteClip(id: string): Promise<void> {
+    return request<void>(`/api/library/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  // ---- presets / settings / ferramentas ----
+  async getPresets(): Promise<PresetsResponse> {
+    const data = await request<Partial<PresetsResponse>>('/api/presets');
+    return {
+      presets: list(data?.presets),
+      resolutions: list(data?.resolutions),
+    };
+  },
+  getSettings(): Promise<Settings> {
+    return request<Settings>('/api/settings');
+  },
+  putSettings(payload: Partial<Settings>): Promise<Settings> {
+    return request<Settings>('/api/settings', { method: 'PUT', body: payload });
+  },
+  installTools(tool: 'all' | 'hlae' | 'ffmpeg' | 'plugin' = 'all'): Promise<InstallToolsResult> {
+    return request<InstallToolsResult>('/api/tools/install', { method: 'POST', body: { tool } });
+  },
+};

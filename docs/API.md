@@ -1,0 +1,217 @@
+# FragClip — API contract (v1)
+
+Backend: FastAPI on `http://127.0.0.1:8765`. Frontend (Vite dev server) proxies `/api`, `/maps` and `/files` to it.
+All JSON, UTF-8. Errors use `{"detail": "<mensagem em português>"}` with a non-2xx status.
+The UI language is **pt-BR**.
+
+## Static assets
+
+| Path | Content |
+|---|---|
+| `GET /maps/thumb/{map}.webp` | 640×360 screenshot of a CS2 map (e.g. `/maps/thumb/de_mirage.webp`) |
+| `GET /maps/icon/{map}.webp` | 64×64 map icon (e.g. `/maps/icon/de_mirage.webp`) |
+
+`map` keys look like `de_mirage`, `de_inferno`, `de_dust2`, `cs_office` … A few maps may not have assets: always handle `<img>` `onError` (hide it / fallback gradient + map name).
+`GET /api/maps` returns `[{ "key": "de_mirage", "name": "Mirage", "thumb": true, "icon": true }]`.
+
+## Domain objects
+
+### MatchSummary
+```json
+{
+  "id": "7700123456789012345",
+  "share_code": "CSGO-abcde-fghij-klmno-pqrst-uvwxy",
+  "map": "de_mirage",
+  "map_name": "Mirage",
+  "mode": "Competitivo",
+  "played_at": "2026-12-27T21:40:00Z",
+  "result": "win",
+  "score_us": 13,
+  "score_them": 9,
+  "kills": 24,
+  "deaths": 14,
+  "assists": 6,
+  "adr": 91.2,
+  "hs_pct": 41.7,
+  "player_name": "CowJuice",
+  "status": "new | demo_ready | analyzed | rendered | expired | error",
+  "source": "steam | manual | upload",
+  "has_demo": true,
+  "moments_count": 6,
+  "clips_count": 3,
+  "error": null,
+  "created_at": "2026-12-27T21:55:00Z"
+}
+```
+- `map`, `mode`, `played_at`, `result`, `score_*`, `kills`… are `null` until the demo is downloaded and parsed (only `id`, `share_code`, `source`, `status`, `has_demo`, `moments_count`, `clips_count`, `error`, `created_at` are always present).
+- `status` is computed by the backend: `error` if last error; `rendered` if clips>0; `analyzed` if moments exist; `demo_ready` if demo on disk; `expired` if demo link expired; else `new`.
+- `moments_count` / `clips_count` are integers.
+
+### Moment
+```json
+{
+  "id": "m_7700123456789012345_1",
+  "rank": 1,
+  "score": 98,
+  "title": "ACE de AWP",
+  "round": 17,
+  "side": "attack",
+  "tags": ["ACE", "CLUTCH 1v3", "AWP"],
+  "kills": 5,
+  "start_tick": 51234,
+  "end_tick": 53210,
+  "duration_s": 30.8,
+  "lead_in_s": 4.0,
+  "lead_out_s": 3.0,
+  "featured_steamid": "76561198000000001",
+  "featured_name": "CowJuice",
+  "reason": "5 kills · ACE · clutch 1v3",
+  "events": [
+    { "tick": 51500, "type": "kill", "label": "kill 1/5", "weapon": "awp", "headshot": true, "victim": "x" }
+  ]
+}
+```
+- `rank` is 1-based after sorting by `score` desc. `side` is `"attack"` or `"defense"` (may be null). `tags` are short uppercase strings.
+- `events[].type` ∈ `kill | round_end | bomb_planted | bomb_defused | bomb_exploded`.
+
+### MatchDetail = MatchSummary + extra fields
+```json
+{
+  "...MatchSummary fields...",
+  "teams": {
+    "CT": { "score": 9, "players": [PlayerStats] },
+    "T":  { "score": 4, "players": [PlayerStats] }
+  },
+  "featured_steamid": "76561198000000001",
+  "rounds": [
+    { "index": 1, "winner": "CT", "result": "win", "start_tick": 1000, "end_tick": 7000, "has_moment": true }
+  ],
+  "moments": [ Moment ],
+  "demo": { "path": "data/demos/7700….dem", "size_bytes": 81234567, "tickrate": 64, "downloaded_at": "2026-12-27T22:00:00Z" }
+}
+```
+- `teams` is `null` if not analyzed. `result` in rounds = `"win" | "loss"` from the featured player's perspective. `moments` is `[]` if not analyzed. `demo` is `null` if no demo.
+- `PlayerStats`: `{ "steamid", "name", "kills", "deaths", "assists", "adr", "hs_pct", "featured": true|false }`.
+
+### Clip (library item)
+```json
+{
+  "id": "c_0001",
+  "match_id": "7700123456789012345",
+  "moment_id": "m_7700123456789012345_1",
+  "title": "ACE de AWP",
+  "map": "de_mirage",
+  "map_name": "Mirage",
+  "player_name": "CowJuice",
+  "tags": ["ACE", "CLUTCH 1v3", "AWP"],
+  "score": 98,
+  "preset": "clean",
+  "resolution": "1080p60",
+  "duration_s": 30.8,
+  "size_bytes": 12345678,
+  "created_at": "2026-12-27T22:10:00Z",
+  "url": "/api/library/c_0001/file",
+  "thumb_url": "/api/library/c_0001/thumb"
+}
+```
+
+### Job
+```json
+{
+  "id": 12,
+  "type": "render | download | analyze | tools_install",
+  "status": "queued | running | done | error",
+  "title": "Mirage — ACE de AWP",
+  "subtitle": "CS2 + HLAE · POV CowJuice · 1080p60",
+  "progress": 0.62,
+  "phase": "recording",
+  "message": "clip 3 de 5 · 0:19 de 0:31",
+  "match_id": "7700123456789012345",
+  "moment_id": "m_7700123456789012345_1",
+  "clip_id": "c_0001",
+  "error": null,
+  "created_at": "2026-12-27T22:05:00Z",
+  "started_at": "2026-12-27T22:05:02Z",
+  "finished_at": null
+}
+```
+- `progress` is 0..1 (float). `title`/`subtitle` are ready-to-display strings. `job.subtitle` while running describes what is happening (the queue card shows `title`, `subtitle`/`message`, progress bar and `%`).
+
+## Endpoints
+
+### `GET /api/status`
+```json
+{
+  "version": "0.1.0",
+  "user": { "steamid": "7656119…" | null, "name": "CowJuice" | null, "avatar": null },
+  "steam": {
+    "configured": true,
+    "api_key_set": true, "auth_code_set": true, "steamid": "7656119…",
+    "known_share_code": "CSGO-…" | null, "cursor": "CSGO-…" | null,
+    "last_sync_at": "…" | null, "error": null
+  },
+  "tools": {
+    "cs2": { "ok": true, "path": "C:/…/cs2.exe", "version": "14152" },
+    "steam_running": true,
+    "hlae": { "ok": true, "path": "…/HLAE.exe", "version": "v2.150.0" },
+    "ffmpeg": { "ok": false, "path": null, "version": null },
+    "plugin": { "ok": true, "path": "…/server.dll" },
+    "gpu": { "name": "AMD Radeon RX 7600" },
+    "agent": { "online": true }
+  },
+  "stats": { "matches": 12, "demos": 3, "clips": 5 }
+}
+```
+`configured` = api_key + auth_code + steamid all present.
+
+### Steam credentials & sync
+- `PUT /api/steam/credentials` body `{ "api_key"?: string, "steamid"?: string, "auth_code"?: string, "known_share_code"?: string }` → only provided fields are updated; empty string clears the field. Returns `{ "steam": {…same as status.steam…} }`. Secrets are never returned.
+- `POST /api/steam/sync` → walks the share-code chain and adds new matches. Response `{ "added": 2, "total": 2, "matches": [MatchSummary] }`. `400` with `detail` if credentials missing; `502` on Steam API error (detail explains).
+- `POST /api/matches/code` body `{ "share_code": "CSGO-…" }` → adds a single match by share code (decoded to match id). Response `{ "match": MatchSummary }`; `400` if invalid code.
+- `POST /api/matches/upload` (multipart form field **`file`**: `.dem`, `.dem.gz`, `.dem.bz2`, `.dem.zst`, max ~500 MB) → saves the demo, parses metadata, adds a match (`source: "upload"`) and queues analysis. Response `{ "match": MatchSummary, "job": Job }`.
+
+### Matches
+- `GET /api/matches?query=&mode=` → `{ "matches": [MatchSummary] }` (newest first).
+- `GET /api/matches/{id}` → `MatchDetail`.
+- `POST /api/matches/{id}/analyze` body `{ "steamid"?: "7656…" }` (optional featured player override) → `{ "job": Job }` (202). `404` unknown match, `409` if no demo on disk.
+- `POST /api/matches/{id}/download` body `{ "url"?: "https://…/file.dem.bz2" }` → `{ "job": Job | null, "message"?: string }`.
+  - If a demo already exists → `200 { "job": null, "message": "Demo já está disponível" }`.
+  - If the demo URL can't be resolved automatically and no `url` was given → `422` `{ "detail": "…", "needs_url": true }`; the UI then asks for a direct URL or upload.
+  - `409` when the demo link is known to be expired.
+- `POST /api/matches/{id}/render` body `{ "moment_ids"?: string[], "preset"?: "clean", "resolution"?: "1080p60" }` → `{ "jobs": [Job] }` (202). Default `moment_ids` = top 5 by rank. `409` if not analyzed; `422` if no demo.
+- `GET /api/matches/{id}/edl?preset=clean&moment_ids=m_..,m_..` → EDL JSON document (download-friendly, `Content-Disposition: attachment` optional). `404` if not analyzed.
+
+### Jobs & queue
+- `GET /api/jobs?limit=50` → `{ "jobs": [Job], "running": Job | null, "queued": 3 }` (jobs newest first; `queued` = count of jobs with status `queued`).
+- Job types & phases (for UI copy): `download` (phases `resolving`, `downloading`, `extracting`, `analyzing`), `analyze` (`parsing`, `scoring`), `render` (`queued`, `preparing`, `recording`, `composing`, `done`), `tools_install` (`downloading`).
+
+### Library
+- `GET /api/library` → `{ "clips": [Clip] }` newest first.
+- `GET /api/library/{id}/file` → `video/mp4` (supports HTTP Range for `<video>` seeking).
+- `GET /api/library/{id}/thumb` → JPEG poster.
+- `DELETE /api/library/{id}` → `204`.
+
+### Presets, settings, tools
+- `GET /api/presets` →
+```json
+{
+  "presets": [
+    { "id": "clean", "name": "Clean", "description": "Clipe cru com fade e título discreto." },
+    { "id": "flash", "name": "Flash", "description": "Clean + flash branco em cada kill." },
+    { "id": "hype", "name": "Hype", "description": "Flash, vinheta e título destacado." }
+  ],
+  "resolutions": [
+    { "id": "1080p60", "label": "1080p60", "width": 1920, "height": 1080, "fps": 60 },
+    { "id": "720p60", "label": "720p60", "width": 1280, "height": 720, "fps": 60 }
+  ]
+}
+```
+- `GET /api/settings` → `{ "default_preset": "clean", "default_resolution": "1080p60", "top_n": 5, "lead_in_s": 4.0, "lead_out_s": 3.0 }`
+- `PUT /api/settings` (partial body of the above) → updated settings object.
+- `POST /api/tools/install` body `{ "tool"?: "all" | "hlae" | "ffmpeg" | "plugin" }` → `{ "job": Job }` (202). Installs missing tools into `data/tools/` (HLAE from GitHub releases, FFmpeg build, CS2 server plugin).
+
+## Notes for the frontend
+- Poll `GET /api/status` on mount; poll `GET /api/jobs` every 1.2 s while any job is `queued`/`running`; when a job finishes, refresh `/api/matches`, the selected match detail and `/api/library`.
+- Treat the API as source of truth; optimistic UI only for checkbox selection.
+- "Agente PC online" chip: show `Tools ok` when `status.tools.hlae.ok && status.tools.ffmpeg.ok && status.tools.cs2.ok`; otherwise "Ferramentas pendentes" (amber) → link to `/ajustes`.
+- All user-facing strings in **pt-BR**.

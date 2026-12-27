@@ -1,0 +1,7 @@
+{
+  "default_preset": "clean",
+  "default_resolution": "1080p60",
+  "top_n": 5,
+  "lead_in_s": 4.0,
+  "lead_out_s": 3.0
+}

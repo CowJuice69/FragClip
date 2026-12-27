@@ -1,0 +1,259 @@
+/**
+ * Tipos do contrato da API do FragClip (docs/API.md, v1).
+ * Campos marcados como opcionais/anuáveis são tratados de forma defensiva no frontend.
+ */
+
+export type MatchStatus =
+  | 'new'
+  | 'demo_ready'
+  | 'analyzed'
+  | 'rendered'
+  | 'expired'
+  | 'error';
+
+export type MatchSource = 'steam' | 'manual' | 'upload';
+
+export interface MatchSummary {
+  id: string;
+  share_code: string | null;
+  map: string | null;
+  map_name: string | null;
+  mode: string | null;
+  played_at: string | null;
+  result: 'win' | 'loss' | string | null;
+  score_us: number | null;
+  score_them: number | null;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+  adr: number | null;
+  hs_pct: number | null;
+  player_name: string | null;
+  status: MatchStatus;
+  source: MatchSource;
+  has_demo: boolean;
+  moments_count: number;
+  clips_count: number;
+  error: string | null;
+  created_at: string;
+}
+
+export type MomentSide = 'attack' | 'defense' | string;
+
+export interface MomentEvent {
+  tick: number;
+  type: 'kill' | 'round_end' | 'bomb_planted' | 'bomb_defused' | 'bomb_exploded' | string;
+  label: string;
+  weapon?: string | null;
+  headshot?: boolean | null;
+  victim?: string | null;
+}
+
+export interface Moment {
+  id: string;
+  rank: number;
+  score: number;
+  title: string;
+  round: number | null;
+  side: MomentSide | null;
+  tags: string[];
+  kills?: number | null;
+  start_tick?: number | null;
+  end_tick?: number | null;
+  duration_s: number | null;
+  lead_in_s?: number | null;
+  lead_out_s?: number | null;
+  featured_steamid?: string | null;
+  featured_name?: string | null;
+  reason?: string | null;
+  events?: MomentEvent[];
+}
+
+export interface PlayerStats {
+  steamid: string | null;
+  name: string | null;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+  adr: number | null;
+  hs_pct: number | null;
+  featured: boolean;
+}
+
+export interface TeamStats {
+  score: number | null;
+  players: PlayerStats[];
+}
+
+export interface RoundInfo {
+  index: number;
+  winner: 'CT' | 'T' | string | null;
+  result: 'win' | 'loss' | string | null;
+  start_tick?: number | null;
+  end_tick?: number | null;
+  has_moment: boolean;
+}
+
+export interface DemoInfo {
+  path: string | null;
+  size_bytes: number | null;
+  tickrate: number | null;
+  downloaded_at: string | null;
+}
+
+export interface MatchDetail extends MatchSummary {
+  teams: { CT?: TeamStats | null; T?: TeamStats | null } | null;
+  featured_steamid?: string | null;
+  rounds: RoundInfo[];
+  moments: Moment[];
+  demo: DemoInfo | null;
+}
+
+export interface Clip {
+  id: string;
+  match_id: string;
+  moment_id: string;
+  title: string;
+  map: string | null;
+  map_name: string | null;
+  player_name: string | null;
+  tags: string[];
+  score: number | null;
+  preset: string;
+  resolution: string;
+  duration_s: number | null;
+  size_bytes: number | null;
+  created_at: string;
+  url: string;
+  thumb_url: string | null;
+}
+
+export type JobType = 'render' | 'download' | 'analyze' | 'tools_install' | string;
+export type JobStatus = 'queued' | 'running' | 'done' | 'error';
+
+export interface Job {
+  id: number;
+  type: JobType;
+  status: JobStatus;
+  title: string;
+  subtitle: string | null;
+  progress: number | null;
+  phase: string | null;
+  message: string | null;
+  match_id: string | null;
+  moment_id: string | null;
+  clip_id: string | null;
+  error: string | null;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface JobsResponse {
+  jobs: Job[];
+  running: Job | null;
+  queued: number;
+}
+
+export interface ToolStatus {
+  ok: boolean;
+  path: string | null;
+  version: string | null;
+}
+
+export interface ToolsStatus {
+  cs2: ToolStatus;
+  steam_running: boolean;
+  hlae: ToolStatus;
+  ffmpeg: ToolStatus;
+  plugin: ToolStatus;
+  gpu: { name: string | null } | null;
+  agent: { online: boolean } | null;
+}
+
+export interface SteamStatus {
+  configured: boolean;
+  api_key_set: boolean;
+  auth_code_set: boolean;
+  steamid: string | null;
+  known_share_code: string | null;
+  cursor: string | null;
+  last_sync_at: string | null;
+  error: string | null;
+}
+
+export interface UserStatus {
+  steamid: string | null;
+  name: string | null;
+  avatar: string | null;
+}
+
+export interface Status {
+  version: string;
+  user: UserStatus | null;
+  steam: SteamStatus;
+  tools: ToolsStatus;
+  stats: { matches: number; demos: number; clips: number };
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface Resolution {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  fps: number;
+}
+
+export interface PresetsResponse {
+  presets: Preset[];
+  resolutions: Resolution[];
+}
+
+export interface Settings {
+  default_preset: string;
+  default_resolution: string;
+  top_n: number;
+  lead_in_s: number;
+  lead_out_s: number;
+}
+
+export interface SteamCredentialsPayload {
+  api_key?: string;
+  steamid?: string;
+  auth_code?: string;
+  known_share_code?: string;
+}
+
+export interface SyncResult {
+  added: number;
+  total: number;
+  matches: MatchSummary[];
+}
+
+export interface UploadResult {
+  match: MatchSummary;
+  job: Job;
+}
+
+export interface AnalyzeResult {
+  job: Job;
+}
+
+export interface DownloadResult {
+  job: Job | null;
+  message?: string;
+}
+
+export interface RenderResult {
+  jobs: Job[];
+}
+
+export interface InstallToolsResult {
+  job: Job;
+}

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fragclip"
+version = "0.1.0"
+description = "FragClip — CS2 highlights from demos (local web app)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+  "demoparser2>=0.42",
+  "pillow>=10",
+  "python-multipart>=0.0.9",
+  "zstandard>=0.23",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+fragclip = "fragclip.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["fragclip*"]
+
+[tool.setuptools.package-data]
+fragclip = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
