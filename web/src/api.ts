@@ -1,6 +1,8 @@
 import type {
   AnalyzeResult,
   Clip,
+  Cs2ImportResult,
+  Cs2Replays,
   DownloadResult,
   InstallToolsResult,
   Job,
@@ -227,6 +229,15 @@ export const api = {
     const form = new FormData();
     form.append('file', file, file.name);
     return request<UploadResult>('/api/matches/upload', { method: 'POST', formData: form });
+  },
+  getCs2Replays(): Promise<Cs2Replays> {
+    return request<Cs2Replays>('/api/cs2/replays');
+  },
+  importCs2Replays(names?: string[]): Promise<Cs2ImportResult> {
+    return request<Cs2ImportResult>('/api/cs2/import', {
+      method: 'POST',
+      body: names && names.length ? { names } : {},
+    });
   },
 
   // ---- jobs ----

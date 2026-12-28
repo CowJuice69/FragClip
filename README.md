@@ -9,19 +9,43 @@ para gravar o demo, e o FFmpeg compõe título, fades e efeitos. O CS2 roda em u
 **desktop separado do Windows** (modo headless), então a janela do jogo não aparece na
 sua área de trabalho.
 
-> Estado: MVP local (`v0.1.0`). O frontend é uma SPA React (Vite) servida pelo próprio
-> backend FastAPI. O desenho já está pronto para, no futuro, separar frontend hospedado
-> (Cloudflare Pages/Workers + R2) e um "Agente FragClip" local que puxa os jobs de render.
+> Estado: MVP local (`v0.1.0`), distribuído como **app portátil** (zip da release do GitHub
+> com `FragClip.exe`) que roda em `http://127.0.0.1:8765`. **Não precisa de login nem de
+> credenciais Steam** para usar.
+
+## Baixar e usar (portátil — recomendado)
+
+1. Baixe `FragClip-0.1.0-win64.zip` na página de **Releases** do repositório e confira o
+   `SHA256SUMS.txt`.
+2. Extraia em qualquer pasta (ex.: `Documentos\FragClip`) e execute **`FragClip.exe`** — o
+   navegador abre em `http://127.0.0.1:8765` (se a porta 8765 estiver ocupada, usa a próxima
+   livre). Os dados (demos, clipes, banco) ficam em `data\` ao lado do exe; em pastas sem
+   permissão de escrita o app usa `%LOCALAPPDATA%\FragClip`.
+3. Na primeira vez, abra **Ajustes → Ferramentas** e clique em **Instalar ferramentas**
+   (HLAE, FFmpeg e plugin CS2 — baixados dos fontes oficiais para `data\tools`).
+4. Em **Partidas**, escolha um dos caminhos (nenhum pede login):
+   - **Importar do CS2** — importa as demos que o próprio CS2 baixou (Watch → Your Matches →
+     Download, pasta `game\csgo\replays`);
+   - **Enviar demo** ou **arraste e solte** um `.dem`/`.dem.gz`/`.dem.bz2`/`.dem.zst` na tela;
+   - **Colar share code** — adiciona a partida pelo `CSGO-…` e, na tela da partida,
+     **Baixar demo** com a Steam aberta e o CS2 fechado (o FragClip resolve o link pelo Game
+     Coordinator usando a sessão local da Steam).
+5. Confira os momentos detectados e clique em **Gerar N highlights**.
+
+O executável é gerado por PyInstaller (`python scripts/build_release.py`). O workflow
+`.github/workflows/release.yml` builda, roda um smoke test e anexa o zip + `SHA256SUMS.txt`
+ao GitHub Release quando uma tag `v*` é enviada.
 
 ## Requisitos
 
 - Windows 10/11 x64, GPU dedicada (testado em AMD RX 7600), CS2 instalado pela Steam
-- Steam aberta e logada (para consultar o Game Coordinator e para o CS2 iniciar via HLAE)
-- Python 3.12+ (testado com 3.14) e Node.js 20+ (só para compilar o frontend)
-- Os mapas são baixados na primeira configuração; HLAE/FFmpeg/plugin são baixados pelo
-  próprio app em **Ajustes → Ferramentas**
+- Steam instalada e logada (aberta) para: iniciar o CS2 via HLAE no render e resolver a demo
+  pelo share code. Não é preciso informar senha, API key ou Auth Code ao FragClip.
+- Mapas (miniaturas/ícones) já vêm no pacote; HLAE/FFmpeg/plugin são baixados pelo app.
 
-## Instalação
+## Rodar do código (desenvolvimento)
+
+Requer Python 3.12+ (testado com 3.14) e Node.js 20+.
 
 ```powershell
 cd C:\Users\User\Documents\Opencode\FragClip
@@ -34,18 +58,43 @@ npm install
 npm run build
 cd ..
 
-# subir o app
-.\.venv\Scripts\python.exe -m fragclip
+# subir o app (servidor local + abre o navegador)
+.\.venv\Scripts\python.exe -m fragclip.launcher
+# ou: .\.venv\Scripts\python.exe -m fragclip   (sem abrir o navegador automaticamente)
 ```
 
-Abra `http://127.0.0.1:8765/`. Para desenvolver o frontend com hot reload:
-`cd web && npm run dev` (Vite em `http://localhost:5173`, proxy para a API na 8765).
+`python -m fragclip.launcher --help` aceita `--port`, `--host` e `--no-browser`.
+
+Para desenvolver o frontend com hot reload: `cd web && npm run dev`
+(Vite em `http://localhost:5173`, proxy para a API na 8765).
+
+Para gerar o portátil localmente: `.\.venv\Scripts\python.exe -m pip install pyinstaller` e
+`.\.venv\Scripts\python.exe scripts\build_release.py` → `dist\FragClip\FragClip.exe`,
+`dist\FragClip-0.1.0-win64.zip` e `dist\SHA256SUMS.txt`.
+
+## Privacidade e rede
+
+O FragClip roda inteiro na sua máquina e **não envia dados para nenhum servidor nosso** (não
+há telemetria). As únicas conexões de rede são:
+
+| Quando | Destino |
+|---|---|
+| Sincronizar partidas (opcional) | `api.steampowered.com` (share codes) e `steamcommunity.com` (perfil) |
+| Resolver demo por share code | Steam Game Coordinator via `boiler-writter` (sessão local) + `replay*.valve.net` |
+| Instalar ferramentas | GitHub (`advancedfx/advancedfx`, `akiver/boiler-writter`), `gyan.dev`/GitHub (FFmpeg), `raw.githubusercontent.com` (plugin CSDM) |
+
+Credenciais opcionais (API key, Auth Code) ficam apenas em `config/credentials.local.json`
+(ou `credentials.local.json` na pasta de dados do portátil) e nunca são devolvidas pela API.
 
 ## Configuração
 
-### 1. Credenciais Steam (opcional para upload manual de demo)
+### 1. Sincronização automática com a Steam (opcional)
 
-Em **Ajustes → Steam** (ou editando `config/credentials.local.json`, que não vai para o git):
+Sem isso você usa **Importar do CS2**, **Enviar demo** (arrastar/soltar) ou **Colar share
+code**. A sincronização automática serve para o FragClip buscar sozinho as partidas novas da
+Valve Matchmaking.
+
+Em **Ajustes → Sincronização automática (Steam)** (ou editando `config/credentials.local.json`, que não vai para o git):
 
 | Campo | Onde obter |
 |---|---|
@@ -74,16 +123,17 @@ você manda baixar uma demo pelo share code.
 
 ## Usando
 
-1. **Partidas → Sincronizar Steam** traz os share codes novos. Sem credenciais, você pode
-   adicionar uma partida por share code (`POST /api/matches/code`) ou enviar um arquivo
-   `.dem` direto (**Enviar demo** na barra superior; aceita `.dem`, `.gz`, `.bz2`, `.zst`,
-   `.zip`).
-2. Selecione a partida e clique em **Baixar demo**.
-   - Com Steam aberta, o FragClip resolve o link pelo Game Coordinator (via
-     `boiler-writter`, usando a sessão da Steam aberta — nenhuma senha é pedida ao app).
-     O CS2 precisa estar fechado durante a consulta.
-   - Se não der para resolver automaticamente, o app pede uma URL direta do `.dem` ou
-     o upload do arquivo. Links de demo da Valve expiram em ~1 mês.
+1. Consiga uma demo (nenhuma opção exige credenciais):
+   - baixe pelo CS2 em **Watch → Your Matches → Download** e clique em **Importar do CS2**; ou
+   - arraste/solte o arquivo `.dem` (`.gz/.bz2/.zst/.zip` também) na tela / **Enviar demo**; ou
+   - **Colar share code**: adiciona a partida pelo código `CSGO-…` (vira uma partida com
+     status "Baixar demo").
+2. Para uma partida adicionada por share code, clique em **Baixar demo** com a Steam aberta e
+   o CS2 fechado.
+   - O FragClip resolve o link pelo Game Coordinator (via `boiler-writter`, usando a sessão
+     da Steam aberta — nenhuma senha é pedida ao app).
+   - Se não der para resolver automaticamente, o app pede uma URL direta do `.dem` ou o
+     upload do arquivo. Links de demo da Valve expiram em ~1 mês.
    - Ao terminar o download, a análise roda automaticamente.
 3. Na aba **Highlights** você vê os momentos detectados (score, título, tags, round,
    duração) e a timeline da partida. Escolha os momentos (ou deixe o "Automático (top N)").
@@ -130,12 +180,14 @@ Estrutura do repositório:
 ```
 fragclip/                 backend Python (FastAPI + worker de jobs)
   main.py                 rotas /api e serving do frontend
-  config.py, db.py        caminhos, settings, credenciais locais, SQLite
+  launcher.py             launcher do app (porta livre, abre o navegador) — entry do FragClip.exe
+  config.py, db.py        caminhos (portátil/dev), settings, credenciais locais, SQLite
   sharecode.py            encode/decode de share codes (base57)
   services/
     steam.py              walk de share codes (GetNextMatchSharingCode)
     valve_gc.py           boiler-writter + parse do protobuf do GC (URL da demo)
     demo_io.py            download, detecção de compressão e extração
+    ingest.py             importar demos (upload / pasta replays do CS2), dedupe por hash
     analysis.py           demoparser2 → rounds, stats, momentos
     scoring.py            pesos, tags e títulos (lógica pura)
     edl.py                presets de efeitos + EDL
@@ -148,8 +200,13 @@ fragclip/                 backend Python (FastAPI + worker de jobs)
 web/                      frontend React + TypeScript + Vite
   public/maps/            miniaturas e ícones dos mapas (WebP)
 docs/API.md               contrato da API v1
-scripts/fetch_map_assets.py
-tests/                    pytest (share code, scoring, EDL, actions, GC, API…)
+scripts/
+  build_release.py        build portátil (PyInstaller → zip + SHA256SUMS)
+  pyinstaller_entry.py    entry do FragClip.exe
+  fetch_map_assets.py     baixa/converte miniaturas dos mapas
+FragClip.spec             spec do PyInstaller (onedir)
+.github/workflows/        ci.yml (testes + build) e release.yml (tag v* → GitHub Release)
+tests/                    pytest (share code, scoring, EDL, actions, GC, API, launcher…)
 data/                     runtime, ignorado no git (demos, clips, tools, app.db, logs)
 config/                   credentials.local.json e settings.local.json (ignorados no git)
 ```
@@ -160,9 +217,12 @@ config/                   credentials.local.json e settings.local.json (ignorado
 |---|---|
 | Análise da demo (`demoparser2`) | ✅ validada em demos reais (73 e 26 rounds, 6 s para 644 MB) |
 | API + frontend (Partidas, momentos, timeline, EDL, Ajustes, Fila, Biblioteca) | ✅ testada em headless browser contra o backend real |
+| Fluxo sem credenciais (Colar share code, Importar do CS2, arrastar/soltar `.dem`) | ✅ API testada (pytest) e UI verificada em headless browser; importação de replays coberta por teste com pasta simulada |
 | Instalação de HLAE/FFmpeg/plugin | ✅ via `POST /api/tools/install` (HLAE v2.194.0, FFmpeg 9.1, plugin CSDM) |
 | Resolução de demo via GC (`boiler-writter`) | ✅ executou e falou com o GC; a conta testada não tinha partidas recentes no GC |
 | Launcher em desktop separado (headless) | ✅ CS2 inicia e renderiza fora da área de trabalho (testado com comando simples e com CS2+HLAE) |
+| Build portátil (`FragClip.exe`, PyInstaller onedir) | ✅ construído e testado localmente: sobe em ~3 s, cria `data/` e `config/` ao lado do exe, serve UI/API/mapas (200 MB descompactado; ~150 MB em zip) |
+| Workflow de release (`.github/workflows/release.yml`) | ✅ preparado (build + smoke test + zip + SHA256 + GitHub Release em tag `v*`); ainda não publicado |
 | **Gravação do clipe via CS2 + HLAE** | ⚠️ **ainda não confirmada de ponta a ponta**: as demos públicas usadas para testar foram gravadas em builds antigas do CS2 (13984 e 14137) e o cliente atual (1.42.0.2, 16/12/2026) não inicia o playback delas (`playdemo` fica no menu). Para validar, use uma demo gravada na build atual (partida sua recente) — o pipeline está implementado e coberto por testes unitários (actions file, comando do HLAE, composição FFmpeg) |
 
 Para validar o render: suba o app com uma demo da build atual (**Enviar demo** na tela
@@ -194,8 +254,10 @@ o erro do job aparece na Fila e o log do job fica em `data/logs/jobs.log`.
 - Só matchmaking da Valve (Premier/Competitivo/Wingman via share code). FACEIT/ESEA podem
   ser usados enviando o `.dem`/`.gz` manualmente.
 - Momentos: 2+ kills do jogador em foco na mesma rodada (agrupadas com até 15 s entre
-  elas) ou qualquer clutch 1vN vencido. O jogador em foco é o SteamID configurado; se ele
-  não estiver na demo, o maior matador da partida.
+  elas) ou qualquer clutch 1vN vencido. O jogador em foco é o SteamID configurado (se
+  houver credenciais) ou o maior matador da partida.
+- O executável portátil não é assinado digitalmente: o Windows SmartScreen pode pedir
+  confirmação ("Mais informações → Executar assim mesmo") na primeira execução.
 - O render grava só o POV do jogador em foco (sem troca de câmera, sem slow-motion, sem
   vertical 9:16, sem música). O EDL já prevê esses campos para evoluir.
 - A "data da partida" só aparece quando o Game Coordinator retorna `matchtime` ou quando
@@ -207,14 +269,28 @@ o erro do job aparece na Fila e o log do job fica em `data/logs/jobs.log`.
 ## Desenvolvimento
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest          # 35+ testes unitários/API (sem GPU)
+.\.venv\Scripts\python.exe -m pytest          # testes unitários/API (sem GPU)
 .\.venv\Scripts\python.exe -m fragclip       # servidor em http://127.0.0.1:8765
+.\.venv\Scripts\python.exe -m fragclip.launcher  # launcher (porta livre + navegador)
+.\.venv\Scripts\python.exe scripts\build_release.py  # exe portátil + zip + SHA256SUMS
 .\.venv\Scripts\python.exe scripts\fetch_map_assets.py   # rebaixa miniaturas dos mapas
 ```
 
-Variáveis de ambiente: `FRAGCLIP_DATA` (padrão `data/`), `FRAGCLIP_CONFIG` (padrão
-`config/`), `FRAGCLIP_PORT` (padrão 8765), `FRAGCLIP_HOST` (padrão `127.0.0.1`).
+Variáveis de ambiente: `FRAGCLIP_DATA` (padrão `data/`; no exe portátil, `data/` ao lado do
+`FragClip.exe` ou `%LOCALAPPDATA%\FragClip\data`), `FRAGCLIP_CONFIG` (idem), `FRAGCLIP_PORT`
+(padrão 8765), `FRAGCLIP_HOST` (padrão 127.0.0.1).
 O contrato completo da API está em [`docs/API.md`](docs/API.md).
+
+### Publicando uma release
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+O workflow `release.yml` roda no GitHub Actions (Windows), roda os testes, builda
+`FragClip.exe`, executa um smoke test do executável, gera `FragClip-0.1.0-win64.zip` +
+`SHA256SUMS.txt` e publica tudo no GitHub Release da tag.
 
 ## Créditos e licenças
 

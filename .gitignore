@@ -20,3 +20,7 @@ logs/
 config/credentials.local.json
 config/settings.local.json
 .env
+
+# PyInstaller / release artifacts
+dist/
+release/

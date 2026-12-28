@@ -11,7 +11,7 @@ export type MatchStatus =
   | 'expired'
   | 'error';
 
-export type MatchSource = 'steam' | 'manual' | 'upload';
+export type MatchSource = 'steam' | 'manual' | 'upload' | 'cs2';
 
 export interface MatchSummary {
   id: string;
@@ -238,7 +238,27 @@ export interface SyncResult {
 
 export interface UploadResult {
   match: MatchSummary;
-  job: Job;
+  job: Job | null;
+}
+
+export interface Cs2ReplayDemo {
+  name: string;
+  size_bytes: number;
+  modified_at: string;
+}
+
+export interface Cs2Replays {
+  dir: string | null;
+  dir_exists: boolean;
+  demos: Cs2ReplayDemo[];
+}
+
+export interface Cs2ImportResult {
+  dir: string;
+  found: number;
+  imported: { match: MatchSummary; job: Job | null }[];
+  skipped: number;
+  errors: string[];
 }
 
 export interface AnalyzeResult {

@@ -4,16 +4,18 @@ import { Spinner } from '../components/Feedback';
 import {
   CalendarIcon,
   CheckIcon,
+  ClapperIcon,
   ClockIcon,
   CloseIcon,
-  GearIcon,
+  FolderIcon,
+  PlayIcon,
   SearchIcon,
-  SyncIcon,
   UploadIcon,
 } from '../components/Icons';
 import { MapThumb } from '../components/MapArt';
 import { StatusPill } from '../components/StatusPill';
 import { useApp } from '../context/AppContext';
+import { useCs2Import } from '../hooks/useCs2Import';
 import { useMatchDetail } from '../hooks/useMatchDetail';
 import { useSteamSync } from '../hooks/useSteamSync';
 import { useUploadDemo } from '../hooks/useUploadDemo';
@@ -31,6 +33,7 @@ import {
   timeAgo,
 } from '../utils/format';
 import { MatchDetailPanel } from './match/MatchDetailPanel';
+import { ShareCodeModal } from './match/ShareCodeModal';
 
 type ModeFilter = 'all' | 'competitivo' | 'wingman' | 'premier';
 
@@ -110,12 +113,71 @@ export function MatchesPage() {
   } = useApp();
   const { uploading, upload } = useUploadDemo();
   const { syncing, sync } = useSteamSync();
+  const { importing, importFromCs2 } = useCs2Import();
 
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
+  const [codeModalOpen, setCodeModalOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const uploadRef = useRef(upload);
+  uploadRef.current = upload;
+  const uploadingRef = useRef(uploading);
+  uploadingRef.current = uploading;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const matchDetail = useMatchDetail(id, refreshTick);
+
+  // Arrastar e soltar um arquivo de demo em qualquer lugar da página.
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) =>
+      Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    const onEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current += 1;
+      if (!uploadingRef.current) setDragging(true);
+    };
+    const onOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      const file = event.dataTransfer?.files?.[0] ?? null;
+      if (file && !uploadingRef.current) void uploadRef.current(file);
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+
+  const dropOverlay = dragging ? (
+    <div className="drop-overlay" aria-hidden="true">
+      <div className="drop-box">
+        <UploadIcon size={30} />
+        <b>Solte a demo para importar</b>
+        <span>.dem, .dem.gz, .dem.bz2 ou .dem.zst</span>
+      </div>
+    </div>
+  ) : null;
+  const shareCodeModal = codeModalOpen ? <ShareCodeModal onClose={() => setCodeModalOpen(false)} /> : null;
 
   // /partidas (sem id) => seleciona automaticamente a partida mais recente.
   useEffect(() => {
@@ -157,7 +219,7 @@ export function MatchesPage() {
   } else if (!steam?.configured) {
     syncedNode = (
       <>
-        Steam não configurada · <Link to="/ajustes">configurar</Link>
+        Steam opcional · <Link to="/ajustes">configurar</Link>
       </>
     );
   } else if (steam.error) {
@@ -194,6 +256,25 @@ export function MatchesPage() {
           </button>
         ) : null}
       </div>
+      <button
+        type="button"
+        className="btn sm upload-btn"
+        onClick={() => setCodeModalOpen(true)}
+        title="Adicionar uma partida pelo share code do CS2 (Watch → Your Matches)"
+      >
+        <PlayIcon size={13} />
+        Colar share code
+      </button>
+      <button
+        type="button"
+        className="btn sm upload-btn"
+        onClick={() => void importFromCs2()}
+        disabled={importing}
+        title="Importar as demos que o CS2 baixou (Watch → Your Matches → Download)"
+      >
+        {importing ? <Spinner size={13} /> : <FolderIcon size={14} />}
+        {importing ? 'Importando…' : 'Importar do CS2'}
+      </button>
       <button
         type="button"
         className="btn sm upload-btn"
@@ -235,6 +316,7 @@ export function MatchesPage() {
             </button>
           </div>
         </div>
+        {dropOverlay}
       </div>
     );
   }
@@ -261,25 +343,23 @@ export function MatchesPage() {
         <div className="content content-single">
           <div className="empty-hero">
             <div className="empty-ic">
-              <CalendarIcon size={30} />
+              <ClapperIcon size={30} />
             </div>
-            <h2>Nenhuma partida por aqui ainda</h2>
+            <h2>Comece com uma demo</h2>
             <p>
-              Sincronize sua conta Steam para importar as partidas recentes da Valve Matchmaking ou envie um arquivo{' '}
-              <code>.dem</code> salvo no seu PC.
+              Arraste um arquivo <code>.dem</code> para qualquer lugar desta tela, importe as demos que você baixou
+              no CS2 ou cole um <b>share code</b>. <b>Nenhum login ou credencial Steam é necessário.</b>
             </p>
             <div className="empty-actions">
-              {steamConfigured ? (
-                <button type="button" className="btn primary lg" onClick={() => void sync()} disabled={syncing}>
-                  <SyncIcon size={15} spin={syncing} />
-                  {syncing ? 'Sincronizando…' : 'Sincronizar Steam'}
-                </button>
-              ) : (
-                <Link to="/ajustes" className="btn primary lg">
-                  <GearIcon size={15} />
-                  Configurar Steam
-                </Link>
-              )}
+              <button
+                type="button"
+                className="btn primary lg"
+                onClick={() => void importFromCs2()}
+                disabled={importing}
+              >
+                {importing ? <Spinner size={14} /> : <FolderIcon size={15} />}
+                {importing ? 'Importando do CS2…' : 'Importar do CS2'}
+              </button>
               <button
                 type="button"
                 className="btn lg"
@@ -289,18 +369,35 @@ export function MatchesPage() {
                 {uploading ? <Spinner size={14} /> : <UploadIcon size={15} />}
                 {uploading ? 'Enviando demo…' : 'Enviar arquivo .dem'}
               </button>
+              <button type="button" className="btn lg" onClick={() => setCodeModalOpen(true)}>
+                <PlayIcon size={15} />
+                Colar share code
+              </button>
             </div>
-            {!steamConfigured ? (
-              <p className="hint">
-                A sincronização com a Steam precisa da API key, do SteamID64 e do Auth Code — configure em Ajustes.
-              </p>
-            ) : (
-              <p className="hint">
-                Dica: você também pode enviar demos manualmente pelo botão <b>Enviar arquivo .dem</b>.
-              </p>
-            )}
+            <p className="hint">
+              <b>Importar do CS2</b>: baixe a demo pelo jogo em <b>Watch → Your Matches → Download</b> e o FragClip
+              importa da pasta <code>replays</code>. <b>Colar share code</b>: adiciona a partida pelo código
+              <code>CSGO-…</code>; depois clique em <b>Baixar demo</b> com a Steam aberta e o CS2 fechado.
+            </p>
+            <p className="hint">
+              {steamConfigured ? (
+                <>
+                  Quer sync automática das suas partidas?{' '}
+                  <button type="button" className="link-btn" onClick={() => void sync()} disabled={syncing}>
+                    {syncing ? 'Sincronizando…' : 'Sincronizar Steam'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  Sincronizar partidas automaticamente pela Steam é <Link to="/ajustes">opcional</Link> — configure em
+                  Ajustes se quiser.
+                </>
+              )}
+            </p>
           </div>
         </div>
+        {dropOverlay}
+        {shareCodeModal}
       </div>
     );
   }
@@ -420,6 +517,8 @@ export function MatchesPage() {
 
         {detailNode}
       </div>
+      {dropOverlay}
+      {shareCodeModal}
     </div>
   );
 }

@@ -381,8 +381,9 @@ export function MatchDetailPanel({ detail, onReload }: MatchDetailPanelProps) {
         </div>
         <h3>Demo ainda não baixada</h3>
         <p>
-          O FragClip baixa a demo direto da Valve para analisar a partida e gravar os highlights — sem arquivos
-          manuais.
+          Clique em <b>Baixar demo</b> com a Steam aberta e o CS2 fechado: o FragClip resolve o link no Game
+          Coordinator. Você também pode baixar pelo próprio CS2 (Watch → Your Matches → Download) e usar{' '}
+          <b>Importar do CS2</b>, ou informar uma URL / enviar o arquivo <code>.dem</code>.
         </p>
         {detail.status === 'expired' ? (
           <p className="state-warn">

@@ -89,6 +89,57 @@ def test_api_flow(tmp_path, monkeypatch):
         assert c.get("/api/nope").status_code == 404
 
 
+def test_cs2_replays_and_import(tmp_path, monkeypatch):
+    from fragclip.services import ingest
+
+    replays = tmp_path / "replays"
+    replays.mkdir()
+    fake_demo = replays / "match_demo_a.dem"
+    fake_demo.write_bytes(b"PBDEMS2" + b"\x00" * 4096)
+    (replays / "notes.txt").write_text("ignore me", encoding="utf-8")
+
+    def fake_submit(*args, **kwargs):
+        return {
+            "id": 999, "type": "analyze", "status": "queued", "title": "", "subtitle": "", "progress": 0.0,
+            "phase": "queued", "message": "", "match_id": kwargs.get("match_id"), "moment_id": None,
+            "clip_id": None, "error": None, "created_at": "", "started_at": None, "finished_at": None,
+        }
+
+    monkeypatch.setattr(ingest, "cs2_replays_dir", lambda: replays)
+    monkeypatch.setattr(ingest.jobs.manager, "submit", fake_submit)
+
+    with TestClient(app) as c:
+        r = c.get("/api/cs2/replays")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["dir_exists"] is True
+        assert [d["name"] for d in data["demos"]] == ["match_demo_a.dem"]
+
+        r = c.post("/api/cs2/import", json={})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["found"] == 1 and len(body["imported"]) == 1 and body["skipped"] == 0
+        m = body["imported"][0]["match"]
+        assert m["source"] == "cs2" and m["has_demo"] is True and m["id"].startswith("up_")
+        assert body["imported"][0]["job"]["id"] == 999
+
+        # importing again skips by content hash (no duplicate match)
+        r = c.post("/api/cs2/import", json={})
+        body = r.json()
+        assert body["imported"] == [] and body["skipped"] == 1
+
+        # requesting a specific unknown name yields nothing
+        r = c.post("/api/cs2/import", json={"names": ["other.dem"]})
+        assert r.json()["found"] == 0
+
+    # folder missing -> 404 for import, dir_exists false for listing
+    monkeypatch.setattr(ingest, "cs2_replays_dir", lambda: tmp_path / "does-not-exist")
+    with TestClient(app) as c:
+        assert c.get("/api/cs2/replays").json()["dir_exists"] is False
+        r = c.post("/api/cs2/import", json={})
+        assert r.status_code == 404
+
+
 def test_spa_fallback_and_maps(monkeypatch):
     with TestClient(app) as c:
         r = c.get("/partidas")

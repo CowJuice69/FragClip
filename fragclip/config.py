@@ -11,21 +11,47 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
 VERSION = "0.1.0"
-ROOT = Path(__file__).resolve().parents[1]
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+
+# In a PyInstaller build the app lives next to FragClip.exe; bundled read-only
+# files (web/dist, package data) are under sys._MEIPASS (_internal/ in onedir).
+if IS_FROZEN:
+    ROOT = Path(sys.executable).resolve().parent
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", ROOT))
+else:
+    ROOT = Path(__file__).resolve().parents[1]
+    BUNDLE_DIR = ROOT
 
 
 def _path_env(name: str, default: Path) -> Path:
     return Path(os.environ.get(name, str(default)))
 
 
-DATA_DIR = _path_env("FRAGCLIP_DATA", ROOT / "data")
-CONFIG_DIR = _path_env("FRAGCLIP_CONFIG", ROOT / "config")
-WEB_DIR = ROOT / "web"
+def _portable_dir(kind: str) -> Path:
+    """Runtime dir next to the exe (portable); falls back to %LOCALAPPDATA%\\FragClip."""
+    if not IS_FROZEN:
+        return ROOT / kind
+    portable = ROOT / kind
+    try:
+        portable.mkdir(parents=True, exist_ok=True)
+        probe = portable / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return portable
+    except OSError:
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "FragClip"
+        return base / kind
+
+
+DATA_DIR = _path_env("FRAGCLIP_DATA", _portable_dir("data"))
+CONFIG_DIR = _path_env("FRAGCLIP_CONFIG", _portable_dir("config"))
+WEB_DIR = BUNDLE_DIR / "web"
 WEB_DIST = WEB_DIR / "dist"
 WEB_PUBLIC = WEB_DIR / "public"
 WEB_MAPS_PUBLIC = WEB_PUBLIC / "maps"

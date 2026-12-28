@@ -1,7 +1,6 @@
 """FragClip FastAPI application: JSON API + static frontend (web/dist)."""
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import shutil
@@ -16,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, db, maps
-from .services import analysis, edl, jobs, matches, steam, tools
+from .services import analysis, demo_io, edl, ingest, jobs, matches, steam, tools
 from .sharecode import InvalidShareCode, decode_share_code
 
 MAX_UPLOAD_BYTES = 600 * 1024 * 1024
@@ -74,6 +73,10 @@ class SettingsIn(BaseModel):
 
 class InstallIn(BaseModel):
     tool: str = "all"
+
+
+class Cs2ImportIn(BaseModel):
+    names: list[str] | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -178,7 +181,6 @@ async def api_upload_demo(file: UploadFile = File(...)) -> dict[str, Any]:
         )
     config.ensure_dirs()
     tmp_path = config.DEMOS_DIR / f"upload_{uuid.uuid4().hex}.part"
-    hasher = hashlib.sha1()
     size = 0
     try:
         with open(tmp_path, "wb") as fh:
@@ -189,40 +191,38 @@ async def api_upload_demo(file: UploadFile = File(...)) -> dict[str, Any]:
                 size += len(chunk)
                 if size > MAX_UPLOAD_BYTES:
                     raise HTTPException(status_code=413, detail="Arquivo muito grande (máx. 600 MB).")
-                hasher.update(chunk)
                 fh.write(chunk)
         if size == 0:
             raise HTTPException(status_code=400, detail="Arquivo vazio.")
-        match_id = "up_" + hasher.hexdigest()[:12]
-        existing = db.get_match(match_id)
-        if existing is not None and existing["demo_path"] and Path(existing["demo_path"]).is_file():
-            return {
-                "match": db.match_summary(existing, all_clips=db.clips_by_match()),
-                "job": None,
-            }
-        dest = config.DEMOS_DIR / f"{match_id}.dem"
-        from .services import demo_io
-
         try:
-            demo_io.install_demo_file(tmp_path, dest)
+            result = ingest.ingest_demo_file(tmp_path, filename, source="upload")
         except demo_io.DemoDownloadError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        row = db.insert_match(
-            match_id, share_code=None, source="upload",
-            demo_path=str(dest), demo_size=dest.stat().st_size,
-            demo_downloaded_at=db.now_iso(), error=None,
-        )
-        job = jobs.manager.submit(
-            "analyze", "Analisando demo enviada", filename[:120],
-            match_id=match_id, payload={},
-        )
-        return {"match": db.match_summary(row, all_clips=db.clips_by_match()), "job": job}
+        return {
+            "match": db.match_summary(result["match"], all_clips=db.clips_by_match()),
+            "job": result["job"],
+        }
     finally:
         tmp_path.unlink(missing_ok=True)
         try:
             await file.close()
         except Exception:  # noqa: BLE001
             pass
+
+
+@app.get("/api/cs2/replays")
+def api_cs2_replays() -> dict[str, Any]:
+    """List demo files already downloaded by the CS2 client (Watch → Your Matches)."""
+    return ingest.list_cs2_replays()
+
+
+@app.post("/api/cs2/import")
+def api_cs2_import(body: Cs2ImportIn | None = None) -> dict[str, Any]:
+    names = body.names if body else None
+    try:
+        return ingest.import_cs2_replays(names)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post("/api/matches/{match_id}/analyze")

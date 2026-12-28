@@ -227,6 +227,16 @@ export function SettingsPage() {
           </div>
         ) : (
           <>
+            <div className="inline-alert info" role="note">
+              <InfoIcon size={15} />
+              <span>
+                <b>Você não precisa conectar a Steam para usar o FragClip.</b> O jeito mais simples é baixar a demo
+                pelo CS2 (Watch → Your Matches → Download) e clicar em <b>Importar do CS2</b> na tela Partidas — ou
+                arrastar um arquivo <code>.dem</code> / colar um share code. As credenciais abaixo são opcionais e
+                servem apenas para sincronizar partidas automaticamente.
+              </span>
+            </div>
+
             {/* ============================= STEAM ============================= */}
             <section className="card sec" aria-labelledby="sec-steam-title">
               <div className="sec-head">
@@ -235,17 +245,17 @@ export function SettingsPage() {
                     <MonitorIcon size={18} />
                   </span>
                   <div>
-                    <h2 id="sec-steam-title">Steam</h2>
+                    <h2 id="sec-steam-title">Sincronização automática (Steam) — opcional</h2>
                     <p>
-                      Credenciais para sincronizar automaticamente as partidas recentes da Valve Matchmaking e baixar
-                      as demos.
+                      Com API key, SteamID64 e Auth Code o FragClip busca sozinho as partidas novas da Valve
+                      Matchmaking e baixa as demos. Tudo fica salvo apenas neste PC.
                     </p>
                   </div>
                 </div>
                 <div className="sec-tools">
                   <span className={`schip ${steam?.configured ? 'ok' : 'warn'}`}>
                     <span className="d" aria-hidden="true" />
-                    {steam?.configured ? 'Steam configurada' : 'Steam pendente'}
+                    {steam?.configured ? 'Steam configurada' : 'Opcional · não configurada'}
                   </span>
                   <button
                     type="button"

@@ -24,6 +24,7 @@ export function Header() {
   const clipsCount = clips.length;
   const tools = status?.tools;
   const toolsOk = Boolean(tools && tools.hlae?.ok && tools.ffmpeg?.ok && tools.cs2?.ok);
+  const steamConfigured = Boolean(status?.steam?.configured);
 
   const userName = status?.user?.name?.trim() || null;
   const steamid = status?.user?.steamid ?? status?.steam?.steamid ?? null;
@@ -90,16 +91,18 @@ export function Header() {
         </Link>
       )}
 
-      <button
-        type="button"
-        className="btn sync-btn"
-        onClick={() => void sync()}
-        disabled={syncing}
-        title="Buscar novas partidas na Valve Matchmaking"
-      >
-        <SyncIcon spin={syncing} />
-        {syncing ? 'Sincronizando…' : 'Sincronizar Steam'}
-      </button>
+      {steamConfigured ? (
+        <button
+          type="button"
+          className="btn sync-btn"
+          onClick={() => void sync()}
+          disabled={syncing}
+          title="Buscar novas partidas na Valve Matchmaking (sincronização automática opcional)"
+        >
+          <SyncIcon spin={syncing} />
+          {syncing ? 'Sincronizando…' : 'Sincronizar Steam'}
+        </button>
+      ) : null}
 
       {hasUser ? (
         <div className="user" title={steamid ? `SteamID64: ${steamid}` : undefined}>
@@ -112,13 +115,13 @@ export function Header() {
           </div>
         </div>
       ) : (
-        <Link to="/ajustes" className="user user-off" title="Configurar Steam em Ajustes">
+        <Link to="/ajustes" className="user user-off" title="Sincronização automática com a Steam é opcional — configure em Ajustes">
           <div className="avatar" aria-hidden="true">
             ?
           </div>
           <div className="user-txt">
-            <div className="nm">Conecte sua Steam</div>
-            <div className="id">Steam não configurada</div>
+            <div className="nm">Steam opcional</div>
+            <div className="id">Sync automática desligada</div>
           </div>
         </Link>
       )}

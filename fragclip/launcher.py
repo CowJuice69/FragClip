@@ -1,0 +1,122 @@
+"""FragClip desktop launcher: starts the local server and opens the browser.
+
+This is the entry point of the portable build (``FragClip.exe``) as well as the
+``fragclip-app`` console script.  It never exposes the app beyond localhost.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import socket
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+
+def port_free(host: str, port: int) -> bool:
+    if not (0 < port < 65536):
+        return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def pick_port(host: str, preferred: int) -> int:
+    """Prefer ``preferred``; if busy, take the next free port nearby."""
+    for candidate in range(preferred, preferred + 40):
+        if port_free(host, candidate):
+            return candidate
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((host, 0))
+        return int(sock.getsockname()[1])
+
+
+def _setup_logging(config) -> None:
+    try:
+        logs = config.DATA_DIR / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        logging.basicConfig(
+            filename=str(logs / "app.log"),
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def _safe_print(text: str) -> None:
+    try:
+        if sys.stdout is not None:
+            print(text, flush=True)
+    except Exception:  # noqa: BLE001 - windowed builds have no stdout
+        pass
+
+
+def _error_dialog(message: str) -> None:
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, "FragClip", 0x10)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fragclip", description="FragClip — CS2 highlights (local)")
+    parser.add_argument("--port", type=int, default=None, help="porta preferida (padrão 8765)")
+    parser.add_argument("--host", default=None, help="endereço de escuta (padrão 127.0.0.1)")
+    parser.add_argument("--no-browser", action="store_true", help="não abrir o navegador automaticamente")
+    args = parser.parse_args(argv if argv is not None else None)
+
+    try:
+        from . import config
+
+        config.ensure_dirs()
+        _setup_logging(config)
+        host = args.host or config.HOST
+        preferred = args.port or config.PORT
+        port = pick_port(host, preferred)
+        display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        url = f"http://{display_host}:{port}/"
+        if port != preferred:
+            _safe_print(f"A porta {preferred} está em uso; usando {port}.")
+
+        import uvicorn
+
+        from .main import app
+
+        if not args.no_browser:
+            def _open() -> None:
+                time.sleep(0.9)
+                try:
+                    webbrowser.open(url)
+                except Exception:  # noqa: BLE001
+                    pass
+
+            threading.Thread(target=_open, name="fragclip-browser", daemon=True).start()
+
+        _safe_print("FragClip — CS2 highlights (local)")
+        _safe_print(f"  abra:  {url}")
+        _safe_print(f"  dados: {config.DATA_DIR}")
+        _safe_print("  (feche esta janela ou Ctrl+C para encerrar)")
+        uvicorn.run(app, host=host, port=port, log_level="info", log_config=None, access_log=False)
+        return 0
+    except KeyboardInterrupt:
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("fragclip.launcher").exception("Falha ao iniciar o FragClip")
+        _safe_print(f"Falha ao iniciar o FragClip: {exc}")
+        _error_dialog(f"Não foi possível iniciar o FragClip:\n\n{exc}\n\nDetalhes em data\\logs\\app.log")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

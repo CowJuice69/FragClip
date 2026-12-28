@@ -35,7 +35,7 @@ The UI language is **pt-BR**.
   "hs_pct": 41.7,
   "player_name": "CowJuice",
   "status": "new | demo_ready | analyzed | rendered | expired | error",
-  "source": "steam | manual | upload",
+  "source": "steam | manual | upload | cs2",
   "has_demo": true,
   "moments_count": 6,
   "clips_count": 3,
@@ -168,7 +168,11 @@ The UI language is **pt-BR**.
 - `PUT /api/steam/credentials` body `{ "api_key"?: string, "steamid"?: string, "auth_code"?: string, "known_share_code"?: string }` → only provided fields are updated; empty string clears the field. Returns `{ "steam": {…same as status.steam…} }`. Secrets are never returned.
 - `POST /api/steam/sync` → walks the share-code chain and adds new matches. Response `{ "added": 2, "total": 2, "matches": [MatchSummary] }`. `400` with `detail` if credentials missing; `502` on Steam API error (detail explains).
 - `POST /api/matches/code` body `{ "share_code": "CSGO-…" }` → adds a single match by share code (decoded to match id). Response `{ "match": MatchSummary }`; `400` if invalid code.
-- `POST /api/matches/upload` (multipart form field **`file`**: `.dem`, `.dem.gz`, `.dem.bz2`, `.dem.zst`, max ~500 MB) → saves the demo, parses metadata, adds a match (`source: "upload"`) and queues analysis. Response `{ "match": MatchSummary, "job": Job }`.
+- `POST /api/matches/upload` (multipart form field **`file`**: `.dem`, `.dem.gz`, `.dem.bz2`, `.dem.zst`, `.zip`, max ~600 MB) → saves the demo, parses metadata, adds a match (`source: "upload"`) and queues analysis. Response `{ "match": MatchSummary, "job": Job | null }` (`job` is `null` when the same demo content was already imported — dedupe by SHA-1). `400` when the file is not a valid CS2 demo.
+
+### CS2 replays folder (fluxo sem credenciais)
+- `GET /api/cs2/replays` → `{ "dir": "C:/…/Counter-Strike Global Offensive/game/csgo/replays" | null, "dir_exists": true, "demos": [{ "name": "match730_….dem", "size_bytes": 81234567, "modified_at": "2026-12-28T01:00:00Z" }] }`. Lists the demo files the CS2 client itself downloaded (Watch → Your Matches → Download), newest first. `dir_exists` is `false` when the folder was never created; `dir` is still returned when CS2 is installed.
+- `POST /api/cs2/import` body `{ "names"?: string[] }` (default: all files, newest first, max 25) → copies each demo into `data/demos` (decompressing when needed, dedupe by content hash), creates matches with `source: "cs2"` and queues analysis. Response `{ "dir": "…", "found": 2, "imported": [{ "match": MatchSummary, "job": Job }], "skipped": 1, "errors": [] }`. `404` when the CS2 replays folder does not exist.
 
 ### Matches
 - `GET /api/matches?query=&mode=` → `{ "matches": [MatchSummary] }` (newest first).
