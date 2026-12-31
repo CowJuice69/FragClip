@@ -5,7 +5,7 @@ import './styles.css';
 
 const container = document.getElementById('root');
 if (!container) {
-  throw new Error('Elemento #root não encontrado em index.html');
+  throw new Error('Element #root not found in index.html');
 }
 
 createRoot(container).render(

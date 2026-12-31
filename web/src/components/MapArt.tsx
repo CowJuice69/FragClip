@@ -20,8 +20,8 @@ interface MapThumbProps {
 }
 
 /**
- * Miniatura 16:9 do mapa com ícone sobreposto no canto inferior esquerdo.
- * Se o asset não existir, mostra gradiente + nome do mapa e um selo com a inicial.
+ * 16:9 map thumbnail with an icon overlaid in the bottom-left corner.
+ * If the asset does not exist, shows a gradient + map name and a badge with the initial.
  */
 export function MapThumb({ mapKey, mapName, className }: MapThumbProps) {
   const [shotFailed, setShotFailed] = useState(false);
@@ -69,7 +69,7 @@ interface MapHeroBgProps {
   mapName?: string | null;
 }
 
-/** Imagem de fundo do hero (lado direito, 62%) com fallback em gradiente. */
+/** Hero background image (right side, 62%) with a gradient fallback. */
 export function MapHeroBg({ mapKey, mapName }: MapHeroBgProps) {
   const [failed, setFailed] = useState(false);
   const key = cleanKey(mapKey);
@@ -103,7 +103,7 @@ interface MapIconProps {
   size?: number;
 }
 
-/** Ícone 64×64 do mapa para o cabeçalho do hero, com fallback em selo colorido. */
+/** 64×64 map icon for the hero header, with a colored badge fallback. */
 export function MapIcon({ mapKey, mapName, size = 30 }: MapIconProps) {
   const [failed, setFailed] = useState(false);
   const key = cleanKey(mapKey);

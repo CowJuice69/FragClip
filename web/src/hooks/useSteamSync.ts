@@ -6,9 +6,9 @@ import { useToast } from '../context/ToastContext';
 import { formatInt } from '../utils/format';
 
 /**
- * Ação "Sincronizar Steam" (POST /api/steam/sync).
- * Sucesso → toast "N partidas novas" + atualiza listas/status.
- * 400 (credenciais ausentes) → toast com o detail + navega para /ajustes.
+ * "Sync Steam" action (POST /api/steam/sync).
+ * Success → "N new matches" toast + refreshes lists/status.
+ * 400 (missing credentials) → toast with the detail + navigate to /ajustes.
  */
 export function useSteamSync(): { syncing: boolean; sync: () => Promise<void> } {
   const { refreshMatches, refreshStatus, refreshJobs } = useApp();
@@ -23,15 +23,15 @@ export function useSteamSync(): { syncing: boolean; sync: () => Promise<void> } 
       const result = await api.syncSteam();
       const added = typeof result.added === 'number' ? result.added : 0;
       toast.success(
-        `${formatInt(added)} ${added === 1 ? 'partida nova' : 'partidas novas'}`,
+        `${formatInt(added)} ${added === 1 ? 'new match' : 'new matches'}`,
         added > 0
-          ? 'Sincronização com a Valve Matchmaking concluída.'
-          : 'Tudo em dia com a Valve Matchmaking.',
+          ? 'Valve Matchmaking sync finished.'
+          : 'Everything is up to date with Valve Matchmaking.',
       );
       await Promise.allSettled([refreshMatches(), refreshStatus(), refreshJobs()]);
     } catch (error) {
       const err = toApiError(error);
-      toast.error('Não foi possível sincronizar com a Steam', err.detail);
+      toast.error('Could not sync with Steam', err.detail);
       if (err.status === 400) navigate('/ajustes');
     } finally {
       setSyncing(false);

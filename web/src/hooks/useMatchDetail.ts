@@ -17,9 +17,9 @@ export interface MatchDetailHandle {
 }
 
 /**
- * Carrega `GET /api/matches/{id}` sempre que o id ou o `tick` (jobs concluídos) mudam.
- * Mantém o detalhe anterior visível durante um refresh do mesmo id (sem flicker) e
- * nunca devolve detalhe de outra partida depois de trocar de id.
+ * Loads `GET /api/matches/{id}` whenever the id or the `tick` (finished jobs) changes.
+ * Keeps the previous detail visible while refreshing the same id (no flicker) and
+ * never returns another match's detail after switching ids.
  */
 export function useMatchDetail(id: string | undefined, tick: number): MatchDetailHandle {
   const [state, setState] = useState<DetailState>({

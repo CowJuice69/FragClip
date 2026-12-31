@@ -1,9 +1,11 @@
 import type { Job, MatchDetail, MatchStatus, MatchSummary, Moment } from '../types';
 
-const nfInt = new Intl.NumberFormat('pt-BR');
-const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const nf1max = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-const nf2max = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const nfInt = new Intl.NumberFormat('en-US');
+const nf1 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf1max = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+const nf2max = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value);
@@ -27,50 +29,50 @@ function clock(date: Date): string {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
 
-function dayMonth(date: Date): string {
-  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}`;
+function monthDay(date: Date): string {
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
-/** "Hoje, 21:40" · "Ontem, 23:05" · "26/12, 19:44" · "26/12/2025, 19:44" */
+/** "Today, 21:40" · "Yesterday, 23:05" · "Dec 26, 19:44" · "Dec 26, 2025, 19:44" */
 export function formatMatchDate(iso: string | null | undefined, now: Date = new Date()): string {
   const date = parseIso(iso);
   if (!date) return '—';
-  if (sameDay(date, now)) return `Hoje, ${clock(date)}`;
+  if (sameDay(date, now)) return `Today, ${clock(date)}`;
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (sameDay(date, yesterday)) return `Ontem, ${clock(date)}`;
-  if (date.getFullYear() === now.getFullYear()) return `${dayMonth(date)}, ${clock(date)}`;
-  return `${dayMonth(date)}/${date.getFullYear()}, ${clock(date)}`;
+  if (sameDay(date, yesterday)) return `Yesterday, ${clock(date)}`;
+  if (date.getFullYear() === now.getFullYear()) return `${monthDay(date)}, ${clock(date)}`;
+  return `${monthDay(date)}, ${date.getFullYear()}, ${clock(date)}`;
 }
 
-/** "27/12/2026, 22:05" (ou com segundos) */
+/** "Dec 27, 2026, 22:05" (or with seconds) */
 export function formatDateTime(iso: string | null | undefined, withSeconds = false): string {
   const date = parseIso(iso);
   if (!date) return '—';
-  const base = `${dayMonth(date)}/${date.getFullYear()}, ${clock(date)}`;
+  const base = `${monthDay(date)}, ${date.getFullYear()}, ${clock(date)}`;
   return withSeconds ? `${base}:${pad2(date.getSeconds())}` : base;
 }
 
-/** "27/12 21:40" — usado em linhas de metadados. */
+/** "Dec 27 21:40" — used in metadata rows. */
 export function formatCompactDateTime(iso: string | null | undefined): string {
   const date = parseIso(iso);
   if (!date) return '';
-  return `${dayMonth(date)} ${clock(date)}`;
+  return `${monthDay(date)} ${clock(date)}`;
 }
 
-/** "há 2 min" · "há 3 h" · "há 2 dias" */
+/** "just now" · "2 min ago" · "3 h ago" · "2 days ago" */
 export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
   const date = parseIso(iso);
   if (!date) return '';
   const diff = Math.max(0, now - date.getTime());
   const minutes = Math.floor(diff / 60_000);
-  if (minutes < 1) return 'agora mesmo';
-  if (minutes < 60) return `há ${minutes} min`;
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours} h`;
+  if (hours < 24) return `${hours} h ago`;
   const days = Math.floor(hours / 24);
-  if (days === 1) return 'há 1 dia';
-  if (days < 30) return `há ${days} dias`;
-  return `em ${dayMonth(date)}/${date.getFullYear()}`;
+  if (days === 1) return '1 day ago';
+  if (days < 30) return `${days} days ago`;
+  return `on ${monthDay(date)}, ${date.getFullYear()}`;
 }
 
 /** "0:31" · "1:02:05" */
@@ -85,7 +87,7 @@ export function formatDuration(seconds: number | null | undefined): string {
   return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`;
 }
 
-/** "77,4 MB" */
+/** "77.4 MB" */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '—';
   if (bytes < 1024) return `${nfInt.format(bytes)} B`;
@@ -101,13 +103,13 @@ export function formatInt(value: number | null | undefined): string {
   return nfInt.format(value);
 }
 
-/** ADR com 1 casa decimal ("91,2"). */
+/** ADR with 1 decimal place ("91.2"). */
 export function formatAdr(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return nf1.format(value);
 }
 
-/** "41,7%" */
+/** "41.7%" */
 export function formatPct(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return `${nf1.format(value)}%`;
@@ -123,7 +125,7 @@ export function formatScore(us: number | null | undefined, them: number | null |
   return `${us}\u2013${them}`;
 }
 
-/** "CJ" para "CowJuice" · "JS" para "João Silva" · "FC" quando vazio. */
+/** "CJ" for "CowJuice" · "JS" for "João Silva" · "FC" when empty. */
 export function initials(name: string | null | undefined): string {
   const clean = (name ?? '').trim();
   if (!clean) return 'FC';
@@ -142,7 +144,7 @@ export function initials(name: string | null | undefined): string {
 }
 
 /** "7656119…4821" */
-export function shortSteamId(steamid: string | null | undefined, fallback = 'Steam não vinculada'): string {
+export function shortSteamId(steamid: string | null | undefined, fallback = 'Steam not linked'): string {
   if (!steamid) return fallback;
   if (steamid.length <= 12) return steamid;
   return `${steamid.slice(0, 7)}…${steamid.slice(-4)}`;
@@ -159,7 +161,7 @@ export function shortGpuName(name: string | null | undefined): string {
     .trim() || clean;
 }
 
-/** Remove acentos e caixa: "Competitivo" -> "competitivo". */
+/** Strip accents and case: "Competitivo" -> "competitivo". */
 export function normalizeText(value: string | null | undefined): string {
   return (value ?? '')
     .normalize('NFD')
@@ -174,6 +176,15 @@ export function modeKey(mode: string | null | undefined): string {
   if (key === 'premier') return 'premier';
   if (key === 'wingman') return 'wingman';
   return key;
+}
+
+/** Display label for the stored backend mode value ("Competitivo" -> "Competitive"). */
+export function modeLabel(mode: string | null | undefined): string {
+  const key = modeKey(mode);
+  if (key === 'competitivo') return 'Competitive';
+  if (key === 'premier') return 'Premier';
+  if (key === 'wingman') return 'Wingman';
+  return (mode ?? '').trim();
 }
 
 /** "de_mirage" -> "Mirage" · "de_dust2" -> "Dust2" */
@@ -193,7 +204,7 @@ export function shortShareCode(shareCode: string | null | undefined): string {
   return shareCode.length > 15 ? `${shareCode.slice(0, 14)}…` : shareCode;
 }
 
-/** Nome exibido da partida (mapa > nome do mapa > share code curto > "Partida"). */
+/** Display name for a match (map name > map key > short share code > "Match"). */
 export function matchTitle(match: Pick<MatchSummary, 'map_name' | 'map' | 'share_code'>): string {
   const mapName = (match.map_name ?? '').trim();
   if (mapName) return mapName;
@@ -201,7 +212,7 @@ export function matchTitle(match: Pick<MatchSummary, 'map_name' | 'map' | 'share
   if (pretty) return pretty;
   const code = shortShareCode(match.share_code);
   if (code) return code;
-  return 'Partida';
+  return 'Match';
 }
 
 export interface StatusPillInfo {
@@ -214,26 +225,26 @@ export function statusPillInfo(status: MatchStatus | string, clipsCount: number)
   switch (status) {
     case 'rendered':
       return {
-        label: `${formatInt(clipsCount)} ${clipsCount === 1 ? 'CLIPE' : 'CLIPES'}`,
+        label: `${formatInt(clipsCount)} ${clipsCount === 1 ? 'CLIP' : 'CLIPS'}`,
         tone: 'clipes',
         dot: false,
       };
     case 'analyzed':
-      return { label: 'PRONTA P/ RENDER', tone: 'pronta', dot: true };
+      return { label: 'READY TO RENDER', tone: 'pronta', dot: true };
     case 'demo_ready':
-      return { label: 'DEMO PRONTA', tone: 'pronta', dot: true };
+      return { label: 'DEMO READY', tone: 'pronta', dot: true };
     case 'new':
-      return { label: 'BAIXAR DEMO', tone: 'baixar', dot: true };
+      return { label: 'DOWNLOAD DEMO', tone: 'baixar', dot: true };
     case 'expired':
-      return { label: 'DEMO EXPIRADA', tone: 'exp', dot: false };
+      return { label: 'DEMO EXPIRED', tone: 'exp', dot: false };
     case 'error':
-      return { label: 'ERRO', tone: 'erro', dot: true };
+      return { label: 'ERROR', tone: 'erro', dot: true };
     default:
       return { label: String(status ?? '').toUpperCase() || '—', tone: 'exp', dot: false };
   }
 }
 
-/** Categoria visual da tag: ace (dourado), cl (azul), awk (laranja), hs (vermelho), '' (neutra). */
+/** Visual category of a tag: ace (gold), cl (blue), awk (orange), hs (red), '' (neutral). */
 export function tagClass(tag: string): '' | 'ace' | 'cl' | 'awk' | 'hs' {
   const t = tag.trim().toUpperCase();
   if (!t) return '';
@@ -247,8 +258,8 @@ export function tagClass(tag: string): '' | 'ace' | 'cl' | 'awk' | 'hs' {
 export function sideLabel(side: string | null | undefined): string | null {
   if (!side) return null;
   const key = side.toLowerCase();
-  if (key === 'attack' || key === 't') return 'ataque';
-  if (key === 'defense' || key === 'defence' || key === 'ct') return 'defesa';
+  if (key === 'attack' || key === 't') return 'attack';
+  if (key === 'defense' || key === 'defence' || key === 'ct') return 'defense';
   return side;
 }
 
@@ -296,9 +307,9 @@ export function jobTypeLabel(type: Job['type']): string {
     case 'download':
       return 'Download';
     case 'analyze':
-      return 'Análise';
+      return 'Analysis';
     case 'tools_install':
-      return 'Instalação';
+      return 'Tool install';
     default:
       return type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Job';
   }
@@ -307,43 +318,43 @@ export function jobTypeLabel(type: Job['type']): string {
 export function jobRunningVerb(type: Job['type']): string {
   switch (type) {
     case 'render':
-      return 'Gravando';
+      return 'Recording';
     case 'download':
-      return 'Baixando';
+      return 'Downloading';
     case 'analyze':
-      return 'Analisando';
+      return 'Analyzing';
     case 'tools_install':
-      return 'Instalando';
+      return 'Installing';
     default:
-      return 'Executando';
+      return 'Running';
   }
 }
 
 export function jobDoneTitle(type: Job['type']): string {
   switch (type) {
     case 'render':
-      return 'Render concluído';
+      return 'Render finished';
     case 'download':
-      return 'Download concluído';
+      return 'Download finished';
     case 'analyze':
-      return 'Análise concluída';
+      return 'Analysis finished';
     case 'tools_install':
-      return 'Ferramentas instaladas';
+      return 'Tools installed';
     default:
-      return 'Tarefa concluída';
+      return 'Task finished';
   }
 }
 
 export function jobStatusLabel(status: Job['status']): string {
   switch (status) {
     case 'queued':
-      return 'Na fila';
+      return 'Queued';
     case 'running':
-      return 'Executando';
+      return 'Running';
     case 'done':
-      return 'Concluído';
+      return 'Done';
     case 'error':
-      return 'Erro';
+      return 'Error';
     default:
       return status;
   }
@@ -353,7 +364,7 @@ export function isActiveJob(job: Job): boolean {
   return job.status === 'queued' || job.status === 'running';
 }
 
-/** Texto secundário de um job em andamento (subtítulo + mensagem). */
+/** Secondary text for an in-progress job (subtitle + message). */
 export function jobDetailLine(job: Job): string {
   return [job.subtitle, job.message]
     .map((part) => (part ?? '').trim())
@@ -361,7 +372,7 @@ export function jobDetailLine(job: Job): string {
     .join(' · ');
 }
 
-/** POV em destaque: usa o steamid em destaque quando disponível, senão o primeiro momento. */
+/** Featured POV: uses the featured steamid when available, otherwise the first moment. */
 export function featuredNameForDetail(detail: MatchDetail): string {
   const moments = detail.moments ?? [];
   if (detail.featured_steamid) {

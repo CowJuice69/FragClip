@@ -20,12 +20,12 @@ interface OfflinePanelProps {
   title?: string;
 }
 
-/** Painel amigável quando o backend local não responde (substitui a página em branco). */
+/** Friendly panel when the local backend does not respond (replaces a blank page). */
 export function OfflinePanel({
   message,
   onRetry,
   retrying = false,
-  title = 'Não foi possível falar com o servidor local',
+  title = 'Could not reach the local server',
 }: OfflinePanelProps) {
   return (
     <div className="feedback-panel" role="alert">
@@ -35,27 +35,27 @@ export function OfflinePanel({
       <h2>{title}</h2>
       <p>{message}</p>
       <p className="feedback-note">
-        A API do FragClip roda em <code>http://127.0.0.1:8765</code>. Este site não inicia o servidor sozinho.
+        The FragClip API runs at <code>http://127.0.0.1:8765</code>. This site does not start the server on its own.
       </p>
       <button type="button" className="btn primary feedback-btn" onClick={onRetry} disabled={retrying}>
         <RotateIcon size={15} className={retrying ? 'spin' : undefined} />
-        {retrying ? 'Tentando novamente…' : 'Tentar novamente'}
+        {retrying ? 'Trying again…' : 'Try again'}
       </button>
     </div>
   );
 }
 
-/** Faixa fina exibida quando a conexão com o backend cai depois do carregamento inicial. */
+/** Thin banner shown when the backend connection drops after the initial load. */
 export function ConnectionBanner({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="conn-banner" role="alert">
       <AlertIcon size={15} />
       <span>
-        Sem conexão com o servidor local. Tentando reconectar automaticamente…
+        No connection to the local server. Reconnecting automatically…
       </span>
       <button type="button" className="btn sm" onClick={onRetry}>
         <RotateIcon size={13} />
-        Tentar agora
+        Try now
       </button>
     </div>
   );
@@ -68,8 +68,8 @@ interface InlineErrorProps {
   children?: ReactNode;
 }
 
-/** Mensagem de erro inline para estados de carregamento de página/painel. */
-export function InlineError({ title = 'Não foi possível carregar', message, onRetry, children }: InlineErrorProps) {
+/** Inline error message for page/panel loading states. */
+export function InlineError({ title = 'Could not load', message, onRetry, children }: InlineErrorProps) {
   return (
     <div className="feedback-panel compact" role="alert">
       <div className="feedback-ic bad">
@@ -81,7 +81,7 @@ export function InlineError({ title = 'Não foi possível carregar', message, on
         {onRetry ? (
           <button type="button" className="btn" onClick={onRetry}>
             <RotateIcon size={14} />
-            Tentar novamente
+            Try again
           </button>
         ) : null}
         {children}

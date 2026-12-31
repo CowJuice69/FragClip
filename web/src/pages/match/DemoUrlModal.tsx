@@ -5,7 +5,7 @@ import { Modal } from '../../components/Modal';
 
 interface DemoUrlModalProps {
   matchName: string;
-  /** Mensagem vinda do backend (ex.: 422 needs_url ou 409 expirada). */
+  /** Message from the backend (e.g. 422 needs_url or 409 expired). */
   message: string | null;
   submitting: boolean;
   uploading: boolean;
@@ -33,18 +33,18 @@ export function DemoUrlModal({
     event.preventDefault();
     const value = url.trim();
     if (!value) {
-      setError('Cole a URL direta do arquivo da demo.');
+      setError('Paste the direct URL of the demo file.');
       return;
     }
     let parsed: URL;
     try {
       parsed = new URL(value);
     } catch {
-      setError('Informe uma URL válida, começando por http:// ou https://.');
+      setError('Enter a valid URL starting with http:// or https://.');
       return;
     }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      setError('A URL precisa começar por http:// ou https://.');
+      setError('The URL must start with http:// or https://.');
       return;
     }
     setError(null);
@@ -55,7 +55,7 @@ export function DemoUrlModal({
     if (!file) return;
     const lower = file.name.toLowerCase();
     if (!ALLOWED_SUFFIXES.some((suffix) => lower.endsWith(suffix))) {
-      setError('Arquivo não aceito. Use .dem, .dem.gz, .dem.bz2 ou .dem.zst.');
+      setError('Unsupported file. Use .dem, .dem.gz, .dem.bz2 or .dem.zst.');
       return;
     }
     setError(null);
@@ -63,10 +63,10 @@ export function DemoUrlModal({
   };
 
   return (
-    <Modal title="Baixar demo por URL" onClose={onClose} size="sm" labelledBy="demo-url-title">
+    <Modal title="Download demo by URL" onClose={onClose} size="sm" labelledBy="demo-url-title">
       <div className="modal-head">
-        <h3 id="demo-url-title">Baixar demo por URL</h3>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
+        <h3 id="demo-url-title">Download demo by URL</h3>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
           <CloseIcon size={16} />
         </button>
       </div>
@@ -80,17 +80,17 @@ export function DemoUrlModal({
         ) : null}
         <p className="modal-text">
           {message
-            ? 'Para continuar, cole abaixo a URL direta do arquivo da demo de '
-            : 'Cole a URL direta do arquivo da demo de '}
-          <b>{matchName}</b> (link da Valve ou de outro servidor).
+            ? 'To continue, paste the direct demo file URL for '
+            : 'Paste the direct demo file URL for '}
+          <b>{matchName}</b> (Valve link or another server).
         </p>
         <label className="field">
-          <span className="field-label">URL do arquivo .dem</span>
+          <span className="field-label">.dem file URL</span>
           <input
             className="input"
             type="url"
             inputMode="url"
-            placeholder="https://…/partida.dem.bz2"
+            placeholder="https://…/match.dem.bz2"
             value={url}
             onChange={(event) => {
               setUrl(event.target.value);
@@ -107,28 +107,28 @@ export function DemoUrlModal({
           </p>
         ) : (
           <p className="hint">
-            Aceita arquivos <code>.dem</code>, <code>.dem.gz</code>, <code>.dem.bz2</code> ou <code>.dem.zst</code>.
+            Accepts <code>.dem</code>, <code>.dem.gz</code>, <code>.dem.bz2</code> or <code>.dem.zst</code> files.
           </p>
         )}
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={onClose} disabled={submitting}>
-            Cancelar
+            Cancel
           </button>
           <button type="submit" className="btn primary" disabled={submitting || uploading}>
             {submitting ? <Spinner size={14} /> : <DownloadIcon size={15} />}
-            {submitting ? 'Baixando…' : 'Baixar demo'}
+            {submitting ? 'Downloading…' : 'Download demo'}
           </button>
         </div>
       </form>
 
       <div className="modal-divider">
-        <span>ou envie o arquivo</span>
+        <span>or upload the file</span>
       </div>
 
       <div className="modal-body modal-upload">
         <p className="modal-text">
-          Tem a demo salva no PC? Envie o arquivo <code>.dem</code> (até ~500 MB). O envio cria uma nova partida na
-          lista, com análise automática.
+          Have the demo on your PC? Upload the <code>.dem</code> file (up to ~500 MB). The upload creates a new match in
+          the list, with automatic analysis.
         </p>
         <button
           type="button"
@@ -137,7 +137,7 @@ export function DemoUrlModal({
           disabled={uploading || submitting}
         >
           {uploading ? <Spinner size={14} /> : <UploadIcon size={15} />}
-          {uploading ? 'Enviando…' : 'Enviar arquivo .dem'}
+          {uploading ? 'Uploading…' : 'Upload .dem file'}
         </button>
         <input
           ref={fileRef}

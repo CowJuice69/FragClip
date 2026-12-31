@@ -1,6 +1,6 @@
 /**
- * Tipos do contrato da API do FragClip (docs/API.md, v1).
- * Campos marcados como opcionais/anuáveis são tratados de forma defensiva no frontend.
+ * FragClip API contract types (docs/API.md, v1).
+ * Fields marked optional/nullable are handled defensively in the frontend.
  */
 
 export type MatchStatus =

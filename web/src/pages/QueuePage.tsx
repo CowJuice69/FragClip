@@ -48,7 +48,7 @@ function JobRow({ job }: { job: Job }) {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pct}
-            aria-label={`Progresso de ${job.title || jobTypeLabel(job.type)}`}
+            aria-label={`Progress for ${job.title || jobTypeLabel(job.type)}`}
           >
             <i style={{ width: `${pct}%` }} />
           </div>
@@ -57,21 +57,21 @@ function JobRow({ job }: { job: Job }) {
         {job.status === 'error' ? (
           <div className="job-error" role="alert">
             <AlertIcon size={14} />
-            <span>{job.error?.trim() || 'O job terminou com erro, sem detalhes adicionais.'}</span>
+            <span>{job.error?.trim() || 'The job ended with an error, no further details.'}</span>
           </div>
         ) : null}
 
         <div className="job-times">
-          {job.created_at ? <span>Criado em {formatDateTime(job.created_at, true)}</span> : null}
-          {job.started_at && active ? <span>· Iniciado em {formatDateTime(job.started_at, true)}</span> : null}
-          {job.finished_at ? <span>· Finalizado em {formatDateTime(job.finished_at, true)}</span> : null}
+          {job.created_at ? <span>Created {formatDateTime(job.created_at, true)}</span> : null}
+          {job.started_at && active ? <span>· Started {formatDateTime(job.started_at, true)}</span> : null}
+          {job.finished_at ? <span>· Finished {formatDateTime(job.finished_at, true)}</span> : null}
         </div>
       </div>
       <div className="job-side">
         {running ? <span className="job-pct">{pct}%</span> : null}
         {job.match_id ? (
           <Link to={`/partidas/${encodeURIComponent(job.match_id)}`} className="btn sm ghost">
-            Ver partida
+            View match
           </Link>
         ) : null}
       </div>
@@ -91,21 +91,21 @@ export function QueuePage() {
     if (runningJob && !list.some((job) => job.id === runningJob.id)) {
       list.unshift(runningJob);
     }
-    // Job em execução fica fixado no topo; o resto mantém a ordem do backend (mais recentes primeiro).
+    // Running job stays pinned at the top; the rest keeps the backend order (newest first).
     return [...list.filter((job) => job.status === 'running'), ...list.filter((job) => job.status !== 'running')];
   }, [jobs, runningJob]);
 
   return (
     <div className="page-scroll">
       <div className="top">
-        <h1>Fila de render</h1>
-        <span className="count" title="Jobs ativos (executando + na fila)">
+        <h1>Render queue</h1>
+        <span className="count" title="Active jobs (running + queued)">
           {formatInt(activeJobsCount)}
         </span>
         <span className="synced">
           {activeJobsCount > 0
-            ? `${runningJob ? '1 executando' : 'nada executando'} · ${formatInt(queuedCount)} na fila · atualizando automaticamente`
-            : 'nenhum job ativo · histórico recente'}
+            ? `${runningJob ? '1 running' : 'nothing running'} · ${formatInt(queuedCount)} queued · updating automatically`
+            : 'no active jobs · recent history'}
         </span>
         <div className="grow" />
       </div>
@@ -116,14 +116,14 @@ export function QueuePage() {
             <div className="empty-ic">
               <QueueClockIcon size={30} />
             </div>
-            <h2>Nada na fila</h2>
+            <h2>Nothing in the queue</h2>
             <p>
-              Renders, downloads de demo, análises e instalações de ferramentas aparecem aqui com o progresso em tempo
-              real.
+              Renders, demo downloads, analyses and tool installs show up here with real-time
+              progress.
             </p>
             <div className="empty-actions">
               <Link to="/partidas" className="btn primary lg">
-                Ir para Partidas
+                Go to Matches
               </Link>
             </div>
           </div>

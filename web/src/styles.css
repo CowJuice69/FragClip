@@ -1,6 +1,6 @@
 /* ==========================================================================
-   FragClip — estilos globais (tema escuro, laranja de destaque)
-   Base visual: mockup web-index.html (variáveis, tipografia, espaçamentos).
+   FragClip — global styles (dark theme, orange accent)
+   Visual base: web-index.html mockup (variables, typography, spacing).
    ========================================================================== */
 
 :root {
@@ -216,7 +216,7 @@ code {
 }
 
 /* ==========================================================================
-   Shell do app
+   App shell
    ========================================================================== */
 
 .app {
@@ -459,7 +459,7 @@ code {
   color: #b7c0cf;
 }
 
-/* ---- botões ---- */
+/* ---- buttons ---- */
 
 .btn {
   height: 34px;
@@ -589,7 +589,7 @@ code {
   text-decoration: underline;
 }
 
-/* ---- usuário ---- */
+/* ---- user ---- */
 
 .user {
   display: flex;
@@ -692,7 +692,7 @@ code {
 }
 
 /* ==========================================================================
-   Cabeçalho de página (.top) e busca
+   Page header (.top) and search
    ========================================================================== */
 
 .top {
@@ -817,7 +817,7 @@ code {
 }
 
 /* ==========================================================================
-   Página Partidas — lista
+   Matches page — list
    ========================================================================== */
 
 .matches-page {
@@ -1178,7 +1178,7 @@ code {
 }
 
 /* ==========================================================================
-   Página Partidas — detalhe
+   Matches page — detail
    ========================================================================== */
 
 .detail {
@@ -1662,7 +1662,7 @@ code {
   white-space: nowrap;
 }
 
-/* ---- timeline de rounds (compacta) ---- */
+/* ---- round timeline (compact) ---- */
 
 .tl {
   flex: none;
@@ -1796,7 +1796,7 @@ code {
   color: #fff;
 }
 
-/* ---- estatísticas ---- */
+/* ---- stats ---- */
 
 .stats-grid {
   display: grid;
@@ -2115,7 +2115,7 @@ code {
   flex: none;
 }
 
-/* ---- arquivos ---- */
+/* ---- files ---- */
 
 .files-wrap {
   padding-bottom: 4px;
@@ -2197,7 +2197,7 @@ code {
   margin-top: 12px;
 }
 
-/* ---- fila de render (card) ---- */
+/* ---- render queue (card) ---- */
 
 .queue {
   flex: none;
@@ -2291,7 +2291,7 @@ code {
   text-align: left;
 }
 
-/* ---- barra de ações ---- */
+/* ---- action bar ---- */
 
 .actions {
   flex: none;
@@ -2391,7 +2391,7 @@ code {
   padding: 0 13px;
 }
 
-/* ---- estados (demo ausente / análise / erro) ---- */
+/* ---- states (missing demo / analysis / error) ---- */
 
 .state-panel {
   display: flex;
@@ -2507,7 +2507,7 @@ code {
 }
 
 /* ==========================================================================
-   Página Biblioteca
+   Library page
    ========================================================================== */
 
 .clip-grid {
@@ -2720,7 +2720,7 @@ code {
 }
 
 /* ==========================================================================
-   Página Fila de render
+   Render queue page
    ========================================================================== */
 
 .jobs-list {
@@ -2920,7 +2920,7 @@ code {
 }
 
 /* ==========================================================================
-   Páginas Efeitos / Ajustes — cards e formulários
+   Effects / Settings pages — cards and forms
    ========================================================================== */
 
 .card {
@@ -3347,7 +3347,7 @@ select.input option {
   padding: 14px 18px;
 }
 
-/* ---- Ajustes ---- */
+/* ---- Settings ---- */
 
 .settings-container {
   max-width: 1280px;
@@ -3738,7 +3738,7 @@ select.input option {
   font-weight: 600;
 }
 
-/* ---- modal de clipe ---- */
+/* ---- clip modal ---- */
 
 .clip-modal-heading {
   min-width: 0;
@@ -3918,7 +3918,7 @@ select.input option {
 }
 
 /* ==========================================================================
-   Feedback: offline, erros, vazio, carregamento
+   Feedback: offline, errors, empty, loading
    ========================================================================== */
 
 .feedback-panel {
@@ -4093,7 +4093,7 @@ select.input option {
 }
 
 /* ==========================================================================
-   Responsivo (1280px+) e fallback empilhado (< 1120px)
+   Responsive (1280px+) and stacked fallback (< 1120px)
    ========================================================================== */
 
 @media (max-width: 1560px) {
@@ -4342,7 +4342,7 @@ select.input option {
 }
 
 /* ==========================================================================
-   Arrastar e soltar demo (drop zone)
+   Drag and drop demo (drop zone)
    ========================================================================== */
 
 .drop-overlay {

@@ -45,7 +45,7 @@ interface AppContextValue {
   presetsLoaded: boolean;
   settings: Settings | null;
 
-  /** Incrementa sempre que um job ativo termina (sucesso ou erro). */
+  /** Increments whenever an active job finishes (success or error). */
   refreshTick: number;
 
   refreshAll: () => Promise<void>;
@@ -62,14 +62,14 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function useApp(): AppContextValue {
   const ctx = useContext(AppContext);
-  if (!ctx) throw new Error('useApp precisa estar dentro de <AppProvider>.');
+  if (!ctx) throw new Error('useApp must be used within <AppProvider>.');
   return ctx;
 }
 
 const ACTIVE_POLL_MS = 1200;
 const IDLE_POLL_MS = 4000;
 const OFFLINE_TEXT =
-  'Verifique se o backend do FragClip está rodando em http://127.0.0.1:8765 e tente novamente.';
+  'Check that the FragClip backend is running at http://127.0.0.1:8765 and try again.';
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
@@ -93,7 +93,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  /** Jobs ativos observados no último poll (para detectar conclusões). */
+  /** Active jobs seen in the last poll (to detect completions). */
   const activeRef = useRef<Map<number, Job>>(new Map());
 
   const markOnline = useCallback(() => {
@@ -174,7 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (isActiveJob(job)) nextActive.set(job.id, job);
       }
 
-      // Jobs que estavam ativos e não estão mais => terminaram (done/error).
+      // Jobs that were active and no longer are => they finished (done/error).
       const finished: Job[] = [];
       previousActive.forEach((tracked, id) => {
         if (!nextActive.has(id)) {
@@ -197,12 +197,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (finished.length > 0) {
         for (const job of finished) {
           if (job.status === 'error') {
-            toast.error(`${jobTypeLabel(job.type)} falhou`, job.error ?? job.title);
+            toast.error(`${jobTypeLabel(job.type)} failed`, job.error ?? job.title);
           } else {
             toast.success(jobDoneTitle(job.type), job.title);
           }
         }
-        // Um job terminou: atualiza partidas, biblioteca, status e ajustes.
+        // A job finished: refresh matches, library, status and settings.
         void refreshMatches();
         void refreshLibrary();
         void refreshStatus();
@@ -302,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [bootState, hasActive, refreshJobs, refreshStatus]);
 
-  // Ao voltar o foco para a janela, atualiza rapidamente (ex.: depois de fechar o CS2).
+  // When the window regains focus, refresh quickly (e.g. after closing CS2).
   useEffect(() => {
     if (bootState !== 'ready') return;
     const onFocus = () => {

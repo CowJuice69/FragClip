@@ -9,13 +9,13 @@ interface RoundsTabProps {
 }
 
 function winnerText(winner: RoundInfo['winner']): string {
-  if (!winner) return 'Round sem vencedor';
-  return `${winner} venceu`;
+  if (!winner) return 'Round with no winner';
+  return `${winner} won`;
 }
 
 function resultText(result: RoundInfo['result']): string {
-  if (result === 'win') return 'vitória';
-  if (result === 'loss') return 'derrota';
+  if (result === 'win') return 'win';
+  if (result === 'loss') return 'loss';
   return '—';
 }
 
@@ -24,7 +24,7 @@ export function RoundsTab({ rounds, moments, onOpenMoment }: RoundsTabProps) {
     const map = new Map<number, Moment>();
     for (const moment of moments) {
       if (moment.round === null || moment.round === undefined) continue;
-      if (!map.has(moment.round)) map.set(moment.round, moment); // momentos já ordenados por rank
+      if (!map.has(moment.round)) map.set(moment.round, moment); // moments already sorted by rank
     }
     return map;
   }, [moments]);
@@ -35,8 +35,8 @@ export function RoundsTab({ rounds, moments, onOpenMoment }: RoundsTabProps) {
   if (rounds.length === 0) {
     return (
       <div className="tab-empty">
-        <p>Timeline de rounds indisponível para esta partida.</p>
-        <p className="muted">Reanalise a demo para reconstruir os rounds.</p>
+        <p>Round timeline unavailable for this match.</p>
+        <p className="muted">Re-analyze the demo to rebuild the rounds.</p>
       </div>
     );
   }
@@ -47,8 +47,8 @@ export function RoundsTab({ rounds, moments, onOpenMoment }: RoundsTabProps) {
         <div className="t">
           Round timeline{' '}
           <small>
-            {formatInt(rounds.length)} rounds · {formatInt(wins)} {wins === 1 ? 'vitória' : 'vitórias'} ·{' '}
-            {formatInt(losses)} {losses === 1 ? 'derrota' : 'derrotas'}
+            {formatInt(rounds.length)} rounds · {formatInt(wins)} {wins === 1 ? 'win' : 'wins'} ·{' '}
+            {formatInt(losses)} {losses === 1 ? 'loss' : 'losses'}
           </small>
         </div>
       </div>
@@ -67,14 +67,14 @@ export function RoundsTab({ rounds, moments, onOpenMoment }: RoundsTabProps) {
                   type="button"
                   className="rmoment"
                   onClick={() => onOpenMoment(moment.id)}
-                  title="Selecionar este momento e voltar para Highlights"
+                  title="Select this moment and go back to Highlights"
                 >
                   <span className="rm-score">{formatInt(Math.round(moment.score ?? 0))}</span>
-                  <span className="rm-title">{moment.title || 'Momento'}</span>
-                  <span className="rm-go">Ver nos Highlights</span>
+                  <span className="rm-title">{moment.title || 'Moment'}</span>
+                  <span className="rm-go">View in Highlights</span>
                 </button>
               ) : (
-                <span className="rm-none">sem momento</span>
+                <span className="rm-none">no moment</span>
               )}
             </div>
           );

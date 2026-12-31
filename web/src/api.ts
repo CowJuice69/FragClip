@@ -21,10 +21,10 @@ import type {
 } from './types';
 
 /**
- * Erro normalizado da API.
- * - `status === 0` significa que o servidor local não respondeu (rede / proxy).
- * - `detail` é sempre a mensagem em pt-BR pronta para exibir.
- * - `body` guarda o JSON original (ex.: `{ detail, needs_url: true }`).
+ * Normalized API error.
+ * - `status === 0` means the local server did not respond (network / proxy).
+ * - `detail` is always the display-ready English message.
+ * - `body` keeps the original JSON (e.g. `{ detail, needs_url: true }`).
  */
 export class ApiError extends Error {
   readonly status: number;
@@ -39,12 +39,12 @@ export class ApiError extends Error {
     this.body = body;
   }
 
-  /** `true` quando o backend local não pôde ser contactado. */
+  /** `true` when the local backend could not be reached. */
   get isNetwork(): boolean {
     return this.status === 0;
   }
 
-  /** `true` quando o backend pede uma URL direta da demo (422 + needs_url). */
+  /** `true` when the backend asks for a direct demo URL (422 + needs_url). */
   get needsUrl(): boolean {
     if (this.body && typeof this.body === 'object' && 'needs_url' in this.body) {
       return Boolean((this.body as { needs_url?: unknown }).needs_url);
@@ -53,7 +53,7 @@ export class ApiError extends Error {
   }
 }
 
-export function toApiError(error: unknown, fallback = 'Algo deu errado. Tente novamente.'): ApiError {
+export function toApiError(error: unknown, fallback = 'Something went wrong. Try again.'): ApiError {
   if (error instanceof ApiError) return error;
   if (error instanceof Error && error.message) return new ApiError(0, error.message);
   return new ApiError(0, fallback);
@@ -65,7 +65,7 @@ function extractDetail(body: unknown, fallback: string): string {
     const detail = record.detail;
     if (typeof detail === 'string' && detail.trim()) return detail.trim();
     if (Array.isArray(detail)) {
-      // Erros de validação do FastAPI: [{ loc, msg, type }]
+      // FastAPI validation errors: [{ loc, msg, type }]
       const parts = detail
         .map((item) => {
           if (typeof item === 'string') return item;
@@ -97,7 +97,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-const OFFLINE_MESSAGE = 'Não foi possível falar com o servidor local.';
+const OFFLINE_MESSAGE = 'Could not reach the local server.';
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -142,14 +142,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!response.ok) {
-    // Proxy do Vite / gateway sem corpo (ou HTML) => backend local fora do ar.
+    // Vite proxy / gateway with no body (or HTML) => local backend is down.
     const emptyish =
       parsed === undefined ||
       (typeof parsed === 'string' && (parsed.trim() === '' || parsed.trim().startsWith('<')));
     if (response.status >= 500 && emptyish) {
       throw new ApiError(0, OFFLINE_MESSAGE);
     }
-    const fallback = `O servidor respondeu com erro ${response.status}.`;
+    const fallback = `The server responded with error ${response.status}.`;
     throw new ApiError(response.status, extractDetail(parsed, fallback), parsed);
   }
 
@@ -169,13 +169,13 @@ export interface RenderPayload {
   resolution?: string;
 }
 
-/** Monta a URL de download do EDL (usada em `<a download>`). */
+/** Builds the EDL download URL (used in `<a download>`). */
 export function buildEdlUrl(matchId: string, preset?: string, momentIds?: string[]): string {
   const params = new URLSearchParams();
   if (preset) params.set('preset', preset);
   const ids = (momentIds ?? []).filter(Boolean);
   if (ids.length) {
-    // Contrato: `moment_ids=m_1,m_2` (lista separada por vírgulas).
+    // Contract: `moment_ids=m_1,m_2` (comma-separated list).
     params.set('moment_ids', ids.join(','));
   }
   const query = params.toString();
@@ -200,7 +200,7 @@ export const api = {
     });
   },
 
-  // ---- partidas ----
+  // ---- matches ----
   async getMatches(): Promise<MatchSummary[]> {
     const data = await request<{ matches?: MatchSummary[] }>('/api/matches');
     return list<MatchSummary>(data?.matches);
@@ -254,7 +254,7 @@ export const api = {
     return { jobs, running, queued };
   },
 
-  // ---- biblioteca ----
+  // ---- library ----
   async getLibrary(): Promise<Clip[]> {
     const data = await request<{ clips?: Clip[] }>('/api/library');
     return list<Clip>(data?.clips);
@@ -263,7 +263,7 @@ export const api = {
     return request<void>(`/api/library/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
-  // ---- presets / settings / ferramentas ----
+  // ---- presets / settings / tools ----
   async getPresets(): Promise<PresetsResponse> {
     const data = await request<Partial<PresetsResponse>>('/api/presets');
     return {

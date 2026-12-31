@@ -4,7 +4,7 @@ import type { Moment, RoundInfo } from '../../types';
 import { formatDuration, formatInt, plural, rankClass, sideLabel, tagClass } from '../../utils/format';
 
 interface HighlightsTabProps {
-  /** Momentos já ordenados por rank. */
+  /** Moments already sorted by rank. */
   moments: Moment[];
   rounds: RoundInfo[];
   topN: number;
@@ -19,9 +19,9 @@ interface HighlightsTabProps {
 }
 
 function roundResultWord(result: string | null | undefined): string {
-  if (result === 'win') return 'vitória';
-  if (result === 'loss') return 'derrota';
-  return 'resultado indefinido';
+  if (result === 'win') return 'win';
+  if (result === 'loss') return 'loss';
+  return 'unknown result';
 }
 
 export function HighlightsTab({
@@ -61,7 +61,7 @@ export function HighlightsTab({
     return set;
   }, [moments, selected]);
 
-  // Rola até o momento focado (vindo do timeline ou da aba Round timeline) e dá um destaque breve.
+  // Scrolls to the focused moment (from the timeline or the Round timeline tab) and briefly highlights it.
   useEffect(() => {
     if (!focusMomentId) return;
     const el = rowRefs.current[focusMomentId];
@@ -82,9 +82,9 @@ export function HighlightsTab({
     <div className="tab-body">
       <div className="hlbar">
         <div className="t">
-          Momentos detectados{' '}
+          Detected moments{' '}
           <small>
-            {formatInt(moments.length)} {moments.length === 1 ? 'encontrado' : 'encontrados'} · POV {pov}
+            {formatInt(moments.length)} {moments.length === 1 ? 'found' : 'found'} · POV {pov}
           </small>
         </div>
         <button
@@ -95,16 +95,16 @@ export function HighlightsTab({
           onClick={onToggleAuto}
           title={
             auto
-              ? 'Selecionando automaticamente os melhores momentos por rank. Desligue para escolher manualmente.'
-              : 'Seleção manual ativa. Ligue para voltar ao top N automático.'
+              ? 'Automatically selecting the best moments by rank. Turn off to pick manually.'
+              : 'Manual selection is on. Turn on to go back to automatic top N.'
           }
         >
-          Automático (top {formatInt(topN)})
+          Auto (top {formatInt(topN)})
           <span className={`switch${auto ? ' on' : ''}`} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="moments" role="group" aria-label="Momentos detectados">
+      <div className="moments" role="group" aria-label="Detected moments">
         {moments.map((moment) => {
           const on = selected.has(moment.id);
           const subParts: string[] = [];
@@ -114,7 +114,7 @@ export function HighlightsTab({
           const side = sideLabel(moment.side);
           if (side) subParts.push(side);
           const tags = Array.isArray(moment.tags) ? moment.tags : [];
-          const title = (moment.title ?? '').trim() || 'Momento';
+          const title = (moment.title ?? '').trim() || 'Moment';
           return (
             <button
               key={moment.id}
@@ -134,7 +134,7 @@ export function HighlightsTab({
                 <span className="n" title={title}>
                   {title}
                 </span>
-                <span className="r">{subParts.join(' · ') || 'Momento'}</span>
+                <span className="r">{subParts.join(' · ') || 'Moment'}</span>
               </span>
               <span className="tags">
                 {tags.map((tag, index) => (
@@ -155,24 +155,24 @@ export function HighlightsTab({
         <div className="tl">
           <div className="tlh">
             <span>
-              Timeline da partida · {formatInt(rounds.length)} {rounds.length === 1 ? 'round' : 'rounds'}
+              Match timeline · {formatInt(rounds.length)} {rounds.length === 1 ? 'round' : 'rounds'}
             </span>
             <div className="legend">
               <span>
                 <i className="lgd lgd-w" />
-                vitória
+                win
               </span>
               <span>
                 <i className="lgd lgd-l" />
-                derrota
+                loss
               </span>
               <span>
                 <i className="lgd lgd-k" />
-                momento detectado
+                detected moment
               </span>
             </div>
           </div>
-          <div className="cells" role="group" aria-label="Rounds da partida">
+          <div className="cells" role="group" aria-label="Match rounds">
             {rounds.map((round) => {
               const roundMoments = momentsByRound.get(round.index) ?? [];
               const hasMoment = Boolean(round.has_moment) || roundMoments.length > 0;
@@ -187,7 +187,7 @@ export function HighlightsTab({
                 .filter(Boolean)
                 .join(' ');
               const tooltip = `Round ${round.index} · ${roundResultWord(round.result)}${
-                hasMoment ? ` · ${plural(roundMoments.length, 'momento', 'momentos')}` : ''
+                hasMoment ? ` · ${plural(roundMoments.length, 'moment', 'moments')}` : ''
               }`;
               return (
                 <button

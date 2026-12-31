@@ -5,12 +5,12 @@ import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { matchTitle } from '../utils/format';
 
-const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // ~500 MB (contrato)
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // ~500 MB (contract)
 const ALLOWED_SUFFIXES = ['.dem', '.dem.gz', '.dem.bz2', '.dem.zst', '.gz', '.bz2', '.zst'];
 
 /**
- * Envia um arquivo de demo (POST /api/matches/upload, multipart `file`).
- * Cria uma nova partida e navega para ela; a análise é enfileirada pelo backend.
+ * Uploads a demo file (POST /api/matches/upload, multipart `file`).
+ * Creates a new match and navigates to it; analysis is queued by the backend.
  */
 export function useUploadDemo(): { uploading: boolean; upload: (file: File) => Promise<boolean> } {
   const { refreshMatches, refreshJobs, refreshStatus, trackJobs } = useApp();
@@ -23,18 +23,18 @@ export function useUploadDemo(): { uploading: boolean; upload: (file: File) => P
       if (uploading) return false;
       const lower = file.name.toLowerCase();
       if (!ALLOWED_SUFFIXES.some((suffix) => lower.endsWith(suffix))) {
-        toast.error('Formato não aceito', 'Envie um arquivo .dem, .dem.gz, .dem.bz2 ou .dem.zst.');
+        toast.error('Unsupported format', 'Upload a .dem, .dem.gz, .dem.bz2 or .dem.zst file.');
         return false;
       }
       if (file.size > MAX_UPLOAD_BYTES) {
-        toast.error('Arquivo muito grande', 'O limite para envio de demo é de aproximadamente 500 MB.');
+        toast.error('File too large', 'The demo upload limit is about 500 MB.');
         return false;
       }
       setUploading(true);
       try {
         const result = await api.uploadDemo(file);
         if (result.job) trackJobs([result.job]);
-        toast.success('Demo enviada', `Análise na fila · ${matchTitle(result.match)}`);
+        toast.success('Demo uploaded', `Analysis queued · ${matchTitle(result.match)}`);
         await refreshMatches();
         void refreshJobs();
         void refreshStatus();
@@ -43,7 +43,7 @@ export function useUploadDemo(): { uploading: boolean; upload: (file: File) => P
         }
         return true;
       } catch (error) {
-        toast.error('Não foi possível enviar a demo', toApiError(error).detail);
+        toast.error('Could not upload the demo', toApiError(error).detail);
         return false;
       } finally {
         setUploading(false);

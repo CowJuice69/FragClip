@@ -23,7 +23,7 @@ function clipMapName(clip: Clip): string {
   if (name) return name;
   const pretty = prettyMapName(clip.map);
   if (pretty) return pretty;
-  return 'Mapa desconhecido';
+  return 'Unknown map';
 }
 
 function ClipModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
@@ -43,7 +43,7 @@ function ClipModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const resolutionLabel = clip.resolution ?? '—';
   const mapName = clipMapName(clip);
   const tags = Array.isArray(clip.tags) ? clip.tags : [];
-  const title = clip.title?.trim() || 'Clipe sem título';
+  const title = clip.title?.trim() || 'Untitled clip';
   const player = clip.player_name?.trim() || '—';
 
   const handleDelete = async () => {
@@ -51,11 +51,11 @@ function ClipModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
     setDeleting(true);
     try {
       await api.deleteClip(clip.id);
-      toast.success('Clipe excluído', title);
+      toast.success('Clip deleted', title);
       onClose();
       await Promise.allSettled([refreshLibrary(), refreshMatches(), refreshStatus()]);
     } catch (error) {
-      toast.error('Não foi possível excluir o clipe', toApiError(error).detail);
+      toast.error('Could not delete the clip', toApiError(error).detail);
       setDeleting(false);
     }
   };
@@ -76,7 +76,7 @@ function ClipModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             <span>{formatBytes(clip.size_bytes)}</span>
           </div>
         </div>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar" data-autofocus>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" data-autofocus>
           <CloseIcon size={16} />
         </button>
       </div>
@@ -84,7 +84,7 @@ function ClipModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
       <div className="clip-player">
         {videoFailed ? (
           <div className="clip-video-error" role="alert">
-            Não foi possível carregar o vídeo deste clipe.
+            Could not load this clip's video.
           </div>
         ) : (
           <video
@@ -112,29 +112,29 @@ function ClipModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
         <div className="modal-foot">
           <a className="btn" href={clip.url} target="_blank" rel="noreferrer">
             <ExternalIcon size={15} />
-            Abrir em nova aba
+            Open in new tab
           </a>
           <div className="grow" />
           {confirming ? (
             <>
-              <span className="confirm-text">Excluir este clipe?</span>
+              <span className="confirm-text">Delete this clip?</span>
               <button
                 type="button"
                 className="btn ghost"
                 onClick={() => setConfirming(false)}
                 disabled={deleting}
               >
-                Cancelar
+                Cancel
               </button>
               <button type="button" className="btn danger" onClick={() => void handleDelete()} disabled={deleting}>
                 {deleting ? <Spinner size={14} /> : <TrashIcon size={15} />}
-                {deleting ? 'Excluindo…' : 'Confirmar exclusão'}
+                {deleting ? 'Deleting…' : 'Confirm delete'}
               </button>
             </>
           ) : (
             <button type="button" className="btn danger-ghost" onClick={() => setConfirming(true)}>
               <TrashIcon size={15} />
-              Excluir
+              Delete
             </button>
           )}
         </div>
@@ -184,8 +184,8 @@ export function LibraryPage() {
   if (!clipsLoaded) {
     content = (
       <div className="boot-inline">
-        <Spinner size={22} label="Carregando biblioteca" />
-        <span>Carregando biblioteca…</span>
+        <Spinner size={22} label="Loading library" />
+        <span>Loading library…</span>
       </div>
     );
   } else if (ordered.length === 0) {
@@ -194,15 +194,15 @@ export function LibraryPage() {
         <div className="empty-ic">
           <ClapperIcon size={30} />
         </div>
-        <h2>Nenhum clipe na biblioteca ainda</h2>
+        <h2>No clips in the library yet</h2>
         <p>
-          Escolha os melhores momentos de uma partida na página <b>Partidas</b> e clique em{' '}
-          <b>Gerar highlights</b>. Os clipes renderizados aparecem aqui, prontos para assistir e baixar.
+          Pick the best moments of a match on the <b>Matches</b> page and click{' '}
+          <b>Generate highlights</b>. Rendered clips show up here, ready to watch and download.
         </p>
         <div className="empty-actions">
           <Link to="/partidas" className="btn primary lg">
             <PlayIcon size={15} />
-            Ir para Partidas
+            Go to Matches
           </Link>
         </div>
       </div>
@@ -211,7 +211,7 @@ export function LibraryPage() {
     content = (
       <div className="clip-grid">
         {ordered.map((clip) => {
-          const title = clip.title?.trim() || 'Clipe sem título';
+          const title = clip.title?.trim() || 'Untitled clip';
           const mapName = clipMapName(clip);
           const tags = Array.isArray(clip.tags) ? clip.tags : [];
           const presetName = presets.find((preset) => preset.id === clip.preset)?.name ?? clip.preset ?? '—';
@@ -222,7 +222,7 @@ export function LibraryPage() {
               type="button"
               className="clip-card"
               onClick={() => setOpenId(clip.id)}
-              aria-label={`Assistir ${title}`}
+              aria-label={`Watch ${title}`}
             >
               <span className="clip-thumb">
                 {showThumb ? (
@@ -283,15 +283,15 @@ export function LibraryPage() {
   return (
     <div className="page-scroll">
       <div className="top">
-        <h1>Biblioteca</h1>
-        <span className="count" title="Clipes renderizados">
+        <h1>Library</h1>
+        <span className="count" title="Rendered clips">
           {formatInt(ordered.length)}
         </span>
-        <span className="synced">clipes renderizados · prontos para assistir e baixar</span>
+        <span className="synced">rendered clips · ready to watch and download</span>
         <div className="grow" />
         <button type="button" className="btn sm" onClick={() => void handleRefresh()} disabled={refreshing}>
           <RotateIcon size={14} className={refreshing ? 'spin' : undefined} />
-          Atualizar
+          Refresh
         </button>
       </div>
       <div className="container">{content}</div>

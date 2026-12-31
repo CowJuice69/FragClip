@@ -79,7 +79,7 @@ export function SettingsPage() {
     const steamidValue = steamid.trim();
     if (steamidValue) {
       if (!STEAMID_RE.test(steamidValue)) {
-        nextErrors.steamid = 'O SteamID64 tem 17 dígitos numéricos (ex.: 76561198000000000).';
+        nextErrors.steamid = 'SteamID64 has 17 numeric digits (e.g. 76561198000000000).';
       } else {
         payload.steamid = steamidValue;
       }
@@ -88,7 +88,7 @@ export function SettingsPage() {
     const authValue = authCode.trim();
     if (authValue) {
       if (!AUTH_CODE_RE.test(authValue)) {
-        nextErrors.authCode = 'Formato esperado: AAAA-AAAAA-AAAA (com os hífens).';
+        nextErrors.authCode = 'Expected format: AAAA-AAAAA-AAAA (with the hyphens).';
       } else {
         payload.auth_code = authValue;
       }
@@ -97,7 +97,7 @@ export function SettingsPage() {
     const shareValue = shareCode.trim();
     if (shareValue) {
       if (!SHARE_CODE_RE.test(shareValue)) {
-        nextErrors.shareCode = 'Formato esperado: CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX.';
+        nextErrors.shareCode = 'Expected format: CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX.';
       } else {
         payload.known_share_code = shareValue;
       }
@@ -107,50 +107,50 @@ export function SettingsPage() {
     if (Object.keys(nextErrors).length > 0) return;
 
     if (Object.keys(payload).length === 0) {
-      toast.info('Nada para salvar', 'Preencha ao menos um campo — os que ficarem em branco são mantidos como estão.');
+      toast.info('Nothing to save', 'Fill in at least one field — blank fields are kept as they are.');
       return;
     }
 
     setSavingSteam(true);
     try {
       await api.putSteamCredentials(payload);
-      toast.success('Credenciais salvas', 'Guardadas apenas neste PC. Sincronize para importar suas partidas.');
+      toast.success('Credentials saved', 'Stored only on this PC. Sync to import your matches.');
       setApiKey('');
       setSteamid('');
       setAuthCode('');
       setShareCode('');
       await refreshStatus();
     } catch (error) {
-      toast.error('Não foi possível salvar as credenciais', toApiError(error).detail);
+      toast.error('Could not save the credentials', toApiError(error).detail);
     } finally {
       setSavingSteam(false);
     }
   };
 
-  // ---- ferramentas ----
+  // ---- tools ----
   const toolRows: ToolRow[] = tools
     ? [
         {
           key: 'cs2',
           name: 'CS2',
           ok: Boolean(tools.cs2?.ok),
-          detail: tools.cs2?.path ?? 'cs2.exe não encontrado',
+          detail: tools.cs2?.path ?? 'cs2.exe not found',
           version: tools.cs2?.version ?? null,
         },
         {
           key: 'steam',
-          name: 'Steam rodando',
+          name: 'Steam running',
           ok: Boolean(tools.steam_running),
           detail: tools.steam_running
-            ? 'Steam aberta neste PC'
-            : 'Steam fechada — abra a Steam antes de gravar com o HLAE',
+            ? 'Steam is open on this PC'
+            : 'Steam is closed — open Steam before recording with HLAE',
           version: null,
         },
         {
           key: 'hlae',
           name: 'HLAE',
           ok: Boolean(tools.hlae?.ok),
-          detail: tools.hlae?.path ?? 'HLAE.exe não encontrado',
+          detail: tools.hlae?.path ?? 'HLAE.exe not found',
           version: tools.hlae?.version ?? null,
           installable: 'hlae',
         },
@@ -158,15 +158,15 @@ export function SettingsPage() {
           key: 'ffmpeg',
           name: 'FFmpeg',
           ok: Boolean(tools.ffmpeg?.ok),
-          detail: tools.ffmpeg?.path ?? 'ffmpeg não encontrado',
+          detail: tools.ffmpeg?.path ?? 'ffmpeg not found',
           version: tools.ffmpeg?.version ?? null,
           installable: 'ffmpeg',
         },
         {
           key: 'plugin',
-          name: 'Plugin CS2',
+          name: 'CS2 plugin',
           ok: Boolean(tools.plugin?.ok),
-          detail: tools.plugin?.path ?? 'server.dll não encontrado',
+          detail: tools.plugin?.path ?? 'server.dll not found',
           version: null,
           installable: 'plugin',
         },
@@ -174,14 +174,14 @@ export function SettingsPage() {
           key: 'gpu',
           name: 'GPU',
           ok: Boolean(tools.gpu?.name),
-          detail: tools.gpu?.name ?? 'Nenhuma GPU detectada',
+          detail: tools.gpu?.name ?? 'No GPU detected',
           version: null,
         },
         {
           key: 'agent',
-          name: 'Agente no PC',
+          name: 'Agent on PC',
           ok: Boolean(tools.agent?.online),
-          detail: tools.agent?.online ? 'Agente local online' : 'Agente offline — inicie o agente do FragClip no PC',
+          detail: tools.agent?.online ? 'Local agent online' : 'Agent offline — start the FragClip agent on the PC',
           version: null,
         },
       ]
@@ -201,47 +201,47 @@ export function SettingsPage() {
       const result = await api.installTools(reinstall ?? 'all', Boolean(reinstall));
       if (result.job) trackJobs([result.job]);
       if (reinstall) {
-        toast.success('Reinstalação na fila', 'A versão mais recente será baixada para data/tools/.');
+        toast.success('Reinstall queued', 'The latest version will be downloaded to data/tools/.');
       } else {
-        toast.success('Instalação das ferramentas na fila', 'HLAE, FFmpeg e plugin do CS2 serão baixados para data/tools/.');
+        toast.success('Tool install queued', 'HLAE, FFmpeg and the CS2 plugin will be downloaded to data/tools/.');
       }
       await refreshJobs();
     } catch (error) {
-      toast.error('Não foi possível iniciar a instalação', toApiError(error).detail);
+      toast.error('Could not start the installation', toApiError(error).detail);
     } finally {
       setInstalling(false);
     }
   };
 
-  const keepPlaceholder = 'já configurado (deixe em branco para manter)';
+  const keepPlaceholder = 'already configured (leave blank to keep)';
 
   return (
     <div className="page-scroll">
       <div className="top">
-        <h1>Ajustes</h1>
-        <span className="synced">Steam, ferramentas de gravação e informações do app</span>
+        <h1>Settings</h1>
+        <span className="synced">Steam, recording tools and app information</span>
         <div className="grow" />
         <button type="button" className="btn sm" onClick={() => void handleRefresh()} disabled={refreshing}>
           <RotateIcon size={14} className={refreshing ? 'spin' : undefined} />
-          Atualizar status
+          Refresh status
         </button>
       </div>
 
       <div className="container settings-container">
         {!status ? (
           <div className="boot-inline">
-            <Spinner size={22} label="Carregando ajustes" />
-            <span>Carregando status do agente…</span>
+            <Spinner size={22} label="Loading settings" />
+            <span>Loading agent status…</span>
           </div>
         ) : (
           <>
             <div className="inline-alert info" role="note">
               <InfoIcon size={15} />
               <span>
-                <b>Você não precisa conectar a Steam para usar o FragClip.</b> O jeito mais simples é baixar a demo
-                pelo CS2 (Watch → Your Matches → Download) e clicar em <b>Importar do CS2</b> na tela Partidas — ou
-                arrastar um arquivo <code>.dem</code> / colar um share code. As credenciais abaixo são opcionais e
-                servem apenas para sincronizar partidas automaticamente.
+                <b>You don't need to connect Steam to use FragClip.</b> The simplest way is to download the demo
+                in CS2 (Watch → Your Matches → Download) and click <b>Import from CS2</b> on the Matches screen — or
+                drag a <code>.dem</code> file / paste a share code. The credentials below are optional and
+                are only used to sync matches automatically.
               </span>
             </div>
 
@@ -253,27 +253,27 @@ export function SettingsPage() {
                     <MonitorIcon size={18} />
                   </span>
                   <div>
-                    <h2 id="sec-steam-title">Sincronização automática (Steam) — opcional</h2>
+                    <h2 id="sec-steam-title">Automatic sync (Steam) — optional</h2>
                     <p>
-                      Com API key, SteamID64 e Auth Code o FragClip busca sozinho as partidas novas da Valve
-                      Matchmaking e baixa as demos. Tudo fica salvo apenas neste PC.
+                      With an API key, SteamID64 and Auth Code, FragClip fetches new Valve Matchmaking
+                      matches on its own and downloads the demos. Everything is stored only on this PC.
                     </p>
                   </div>
                 </div>
                 <div className="sec-tools">
                   <span className={`schip ${steam?.configured ? 'ok' : 'warn'}`}>
                     <span className="d" aria-hidden="true" />
-                    {steam?.configured ? 'Steam configurada' : 'Opcional · não configurada'}
+                    {steam?.configured ? 'Steam configured' : 'Optional · not configured'}
                   </span>
                   <button
                     type="button"
                     className="btn"
                     onClick={() => void sync()}
                     disabled={syncing}
-                    title="Buscar novas partidas na Valve Matchmaking"
+                    title="Fetch new matches from Valve Matchmaking"
                   >
                     <SyncIcon size={15} spin={syncing} />
-                    {syncing ? 'Sincronizando…' : 'Sincronizar agora'}
+                    {syncing ? 'Syncing…' : 'Sync now'}
                   </button>
                 </div>
               </div>
@@ -281,26 +281,26 @@ export function SettingsPage() {
               {steam?.error ? (
                 <div className="inline-alert bad" role="alert">
                   <AlertIcon size={15} />
-                  <span>Último erro de sincronização: {steam.error}</span>
+                  <span>Last sync error: {steam.error}</span>
                 </div>
               ) : null}
 
               <div className="steam-summary">
                 <div className="summary-item">
-                  <span className="summary-label">Jogador</span>
+                  <span className="summary-label">Player</span>
                   <span className="summary-value">
                     {status.user?.name?.trim() || '—'}
                     {steam?.steamid ? <span className="summary-sub"> · {shortSteamId(steam.steamid)}</span> : null}
                   </span>
                 </div>
                 <div className="summary-item">
-                  <span className="summary-label">Última sincronização</span>
+                  <span className="summary-label">Last sync</span>
                   <span className="summary-value">
-                    {steam?.last_sync_at ? timeAgo(steam.last_sync_at) : 'nunca sincronizada'}
+                    {steam?.last_sync_at ? timeAgo(steam.last_sync_at) : 'never synced'}
                   </span>
                 </div>
                 <div className="summary-item">
-                  <span className="summary-label">Partidas cadastradas</span>
+                  <span className="summary-label">Matches added</span>
                   <span className="summary-value">{formatInt(status.stats?.matches ?? 0)}</span>
                 </div>
               </div>
@@ -308,26 +308,26 @@ export function SettingsPage() {
               <form className="steam-form" onSubmit={(event) => void handleSaveSteam(event)} noValidate>
                 <div className="form-grid form-grid-2">
                   <label className="field">
-                    <span className="field-label">API key da Steam</span>
+                    <span className="field-label">Steam API key</span>
                     <input
                       className="input"
                       type="password"
                       value={apiKey}
                       onChange={(event) => setApiKey(event.target.value)}
-                      placeholder={steam?.api_key_set ? keepPlaceholder : 'Cole sua API key da Steam'}
+                      placeholder={steam?.api_key_set ? keepPlaceholder : 'Paste your Steam API key'}
                       autoComplete="new-password"
                       spellCheck={false}
                     />
                     <span className="field-state">
                       <span className={`sdot ${steam?.api_key_set ? 'ok' : 'pend'}`} aria-hidden="true" />
-                      {steam?.api_key_set ? 'API key configurada' : 'API key não configurada'}
+                      {steam?.api_key_set ? 'API key configured' : 'API key not configured'}
                     </span>
                     <span className="hint">
-                      Crie a sua em{' '}
+                      Create yours at{' '}
                       <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">
                         steamcommunity.com/dev/apikey
                       </a>{' '}
-                      (pode usar qualquer domínio, ex.: <code>localhost</code>).
+                      (any domain works, e.g. <code>localhost</code>).
                     </span>
                   </label>
 
@@ -351,10 +351,10 @@ export function SettingsPage() {
                       <span className={`sdot ${steam?.steamid ? 'ok' : 'pend'}`} aria-hidden="true" />
                       {steam?.steamid ? (
                         <>
-                          Atual: <code>{steam.steamid}</code>
+                          Current: <code>{steam.steamid}</code>
                         </>
                       ) : (
-                        'SteamID64 não informado'
+                        'SteamID64 not set'
                       )}
                     </span>
                     {errors.steamid ? (
@@ -363,11 +363,11 @@ export function SettingsPage() {
                       </span>
                     ) : (
                       <span className="hint">
-                        São 17 dígitos numéricos. Copie de{' '}
+                        It is 17 numeric digits. Copy it from{' '}
                         <a href="https://steamid.io" target="_blank" rel="noreferrer">
                           steamid.io
                         </a>{' '}
-                        ou do link do seu perfil Steam.
+                        or from your Steam profile link.
                       </span>
                     )}
                   </label>
@@ -388,7 +388,7 @@ export function SettingsPage() {
                     />
                     <span className="field-state">
                       <span className={`sdot ${steam?.auth_code_set ? 'ok' : 'pend'}`} aria-hidden="true" />
-                      {steam?.auth_code_set ? 'Auth Code configurado' : 'Auth Code não configurado'}
+                      {steam?.auth_code_set ? 'Auth Code set' : 'Auth Code not set'}
                     </span>
                     {errors.authCode ? (
                       <span className="error-text" role="alert">
@@ -396,12 +396,12 @@ export function SettingsPage() {
                       </span>
                     ) : (
                       <span className="hint">
-                        Em{' '}
+                        At{' '}
                         <a href="https://help.steampowered.com" target="_blank" rel="noreferrer">
                           help.steampowered.com
                         </a>{' '}
-                        → <b>Acesso ao histórico de partidas</b> (Access to Your Match History), copie o código no
-                        formato <code>AAAA-AAAAA-AAAA</code>.
+                        → <b>Access to Your Match History</b>, copy the code in the
+                        <code>AAAA-AAAAA-AAAA</code> format.
                       </span>
                     )}
                   </label>
@@ -424,10 +424,10 @@ export function SettingsPage() {
                       <span className={`sdot ${steam?.known_share_code ? 'ok' : 'pend'}`} aria-hidden="true" />
                       {steam?.known_share_code ? (
                         <>
-                          Atual: <code>{steam.known_share_code}</code>
+                          Current: <code>{steam.known_share_code}</code>
                         </>
                       ) : (
-                        'Nenhum código inicial configurado'
+                        'No starting code set'
                       )}
                     </span>
                     {errors.shareCode ? (
@@ -436,8 +436,8 @@ export function SettingsPage() {
                       </span>
                     ) : (
                       <span className="hint">
-                        No mesmo local (Steam Help → <b>Access to Your Match History</b>), copie o código de uma
-                        partida recente (<code>CSGO-XXXXX-…</code>). A sincronização segue a cadeia a partir dele.
+                        In the same place (Steam Help → <b>Access to Your Match History</b>), copy the code of a
+                        recent match (<code>CSGO-XXXXX-…</code>). Sync follows the chain from it.
                       </span>
                     )}
                   </label>
@@ -446,18 +446,18 @@ export function SettingsPage() {
                 <div className="sec-actions">
                   <button type="submit" className="btn primary" disabled={savingSteam}>
                     {savingSteam ? <Spinner size={14} /> : <CheckIcon size={13} />}
-                    {savingSteam ? 'Salvando…' : 'Salvar credenciais'}
+                    {savingSteam ? 'Saving…' : 'Save credentials'}
                   </button>
                   <span className="hint sec-actions-hint">
                     <InfoIcon size={14} />
-                    Os segredos (API key e Auth Code) são armazenados apenas localmente neste PC e nunca são devolvidos
-                    ao navegador. Campos em branco são mantidos como estão.
+                    Secrets (API key and Auth Code) are stored only locally on this PC and are never returned
+                    to the browser. Blank fields are kept as they are.
                   </span>
                 </div>
               </form>
             </section>
 
-            {/* ============================= FERRAMENTAS ============================= */}
+            {/* ============================= TOOLS ============================= */}
             <section className="card sec" aria-labelledby="sec-tools-title">
               <div className="sec-head">
                 <div className="sec-title">
@@ -465,14 +465,14 @@ export function SettingsPage() {
                     <WrenchIcon size={18} />
                   </span>
                   <div>
-                    <h2 id="sec-tools-title">Ferramentas</h2>
-                    <p>O que o agente encontrou neste PC para gravar e montar os clipes.</p>
+                    <h2 id="sec-tools-title">Tools</h2>
+                    <p>What the agent found on this PC to record and assemble the clips.</p>
                   </div>
                 </div>
                 <div className="sec-tools">
                   <span className={`schip ${missingTools ? 'warn' : 'ok'}`}>
                     <span className="d" aria-hidden="true" />
-                    {missingTools ? 'Ferramentas pendentes' : 'Tudo instalado'}
+                    {missingTools ? 'Tools pending' : 'All installed'}
                   </span>
                 </div>
               </div>
@@ -485,7 +485,7 @@ export function SettingsPage() {
                     <span className="tdetail" title={row.detail}>
                       {row.detail}
                     </span>
-                    <span className={`tstate ${row.ok ? 'ok' : 'pend'}`}>{row.ok ? 'ok' : 'pendente'}</span>
+                    <span className={`tstate ${row.ok ? 'ok' : 'pend'}`}>{row.ok ? 'ok' : 'pending'}</span>
                     {row.version ? (
                       <span className="tver" title={row.version}>
                         {row.version}
@@ -497,9 +497,9 @@ export function SettingsPage() {
                         className="btn sm ghost"
                         onClick={() => void handleInstall(row.installable)}
                         disabled={installing || Boolean(installJob)}
-                        title={`Baixar e instalar ${row.name} de novo (útil depois de um patch do CS2)`}
+                        title={`Download and install ${row.name} again (useful after a CS2 patch)`}
                       >
-                        Reinstalar
+                        Reinstall
                       </button>
                     ) : null}
                   </div>
@@ -508,14 +508,14 @@ export function SettingsPage() {
 
               {installJob ? (
                 <div className="install-progress">
-                  <JobProgress job={installJob} verb="Instalando" />
+                  <JobProgress job={installJob} verb="Installing" />
                 </div>
               ) : null}
 
               {lastInstallError && !installJob ? (
                 <div className="inline-alert bad" role="alert">
                   <AlertIcon size={15} />
-                  <span>Última instalação falhou: {lastInstallError.error ?? 'erro desconhecido'}.</span>
+                  <span>Last install failed: {lastInstallError.error ?? 'unknown error'}.</span>
                 </div>
               ) : null}
 
@@ -528,11 +528,11 @@ export function SettingsPage() {
                     disabled={installing || Boolean(installJob)}
                   >
                     {installing || installJob ? <Spinner size={14} /> : <DownloadIcon size={15} />}
-                    {installJob ? 'Instalando ferramentas…' : installing ? 'Iniciando…' : 'Instalar ferramentas'}
+                    {installJob ? 'Installing tools…' : installing ? 'Starting…' : 'Install tools'}
                   </button>
                   <span className="hint sec-actions-hint">
-                    Baixa HLAE, FFmpeg e o plugin do CS2 para <code>data/tools/</code>. O progresso aparece aqui e na
-                    Fila de render.
+                    Downloads HLAE, FFmpeg and the CS2 plugin to <code>data/tools/</code>. Progress shows up here and in the
+                    Render queue.
                   </span>
                 </div>
               ) : null}
@@ -540,13 +540,13 @@ export function SettingsPage() {
               <div className="inline-note">
                 <InfoIcon size={15} />
                 <span>
-                  O primeiro render abre o CS2 via HLAE (modo <code>-insecure</code>) para gravar a demo e pode demorar
-                  mais na primeira execução. Feche o CS2 antes de renderizar e mantenha a Steam aberta.
+                  The first render launches CS2 via HLAE (with <code>-insecure</code>) to record the demo and may take
+                  longer on its first run. Close CS2 before rendering and keep Steam running.
                 </span>
               </div>
             </section>
 
-            {/* ============================= SOBRE ============================= */}
+            {/* ============================= ABOUT ============================= */}
             <section className="card sec" aria-labelledby="sec-about-title">
               <div className="sec-head">
                 <div className="sec-title">
@@ -554,19 +554,19 @@ export function SettingsPage() {
                     <BoltIcon size={17} />
                   </span>
                   <div>
-                    <h2 id="sec-about-title">Sobre</h2>
-                    <p>FragClip — highlights de CS2 gerados no seu próprio PC.</p>
+                    <h2 id="sec-about-title">About</h2>
+                    <p>FragClip — CS2 highlights generated on your own PC.</p>
                   </div>
                 </div>
                 <span className="version-chip">
                   <GearIcon size={13} />
-                  versão {status.version || '—'}
+                  version {status.version || '—'}
                 </span>
               </div>
 
               <div className="about-grid">
                 <div className="about-item">
-                  <span className="about-label">Versão</span>
+                  <span className="about-label">Version</span>
                   <span className="about-value">FragClip {status.version || '—'}</span>
                 </div>
                 <div className="about-item">
@@ -574,17 +574,17 @@ export function SettingsPage() {
                   <span className="about-value mono">http://127.0.0.1:8765</span>
                 </div>
                 <div className="about-item">
-                  <span className="about-label">Dados</span>
+                  <span className="about-label">Data</span>
                   <span className="about-value">
-                    Demos, clipes, banco e ferramentas ficam na pasta <code>data/</code> do projeto — nada sai do seu
-                    PC sem você exportar ou compartilhar.
+                    Demos, clips, database and tools live in the project's <code>data/</code> folder — nothing leaves
+                    your PC unless you export or share it.
                   </span>
                 </div>
                 <div className="about-item">
                   <span className="about-label">Interface</span>
                   <span className="about-value">
-                    Site local (React + Vite) servido pelo backend FastAPI; em desenvolvimento roda em{' '}
-                    <code>http://localhost:5173</code> com proxy para a API.
+                    Local site (React + Vite) served by the FastAPI backend; in development it runs at{' '}
+                    <code>http://localhost:5173</code> with a proxy to the API.
                   </span>
                 </div>
               </div>

@@ -28,6 +28,7 @@ import {
   formatScore,
   matchTitle,
   modeKey,
+  modeLabel,
   normalizeText,
   prettyMapName,
   timeAgo,
@@ -38,8 +39,8 @@ import { ShareCodeModal } from './match/ShareCodeModal';
 type ModeFilter = 'all' | 'competitivo' | 'wingman' | 'premier';
 
 const MODE_FILTERS: { key: ModeFilter; label: string }[] = [
-  { key: 'all', label: 'Todas' },
-  { key: 'competitivo', label: 'Competitivo' },
+  { key: 'all', label: 'All' },
+  { key: 'competitivo', label: 'Competitive' },
   { key: 'wingman', label: 'Wingman' },
   { key: 'premier', label: 'Premier' },
 ];
@@ -72,7 +73,7 @@ function MatchCard({ match, selected }: { match: MatchSummary; selected: boolean
           <span className="mname" title={title}>
             {title}
           </span>
-          {match.mode ? <span className="mmode">{match.mode}</span> : null}
+          {match.mode ? <span className="mmode">{modeLabel(match.mode)}</span> : null}
           <span className="mdate">{formatMatchDate(match.played_at ?? match.created_at)}</span>
         </span>
         <span className="mline2">
@@ -128,7 +129,7 @@ export function MatchesPage() {
 
   const matchDetail = useMatchDetail(id, refreshTick);
 
-  // Arrastar e soltar um arquivo de demo em qualquer lugar da página.
+  // Drag and drop a demo file anywhere on the page.
   useEffect(() => {
     const hasFiles = (event: DragEvent) =>
       Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -172,14 +173,14 @@ export function MatchesPage() {
     <div className="drop-overlay" aria-hidden="true">
       <div className="drop-box">
         <UploadIcon size={30} />
-        <b>Solte a demo para importar</b>
-        <span>.dem, .dem.gz, .dem.bz2 ou .dem.zst</span>
+        <b>Drop the demo to import</b>
+        <span>.dem, .dem.gz, .dem.bz2 or .dem.zst</span>
       </div>
     </div>
   ) : null;
   const shareCodeModal = codeModalOpen ? <ShareCodeModal onClose={() => setCodeModalOpen(false)} /> : null;
 
-  // /partidas (sem id) => seleciona automaticamente a partida mais recente.
+  // /partidas (no id) => automatically selects the most recent match.
   useEffect(() => {
     if (id) return;
     if (!matchesLoaded || matches.length === 0) return;
@@ -215,26 +216,26 @@ export function MatchesPage() {
 
   let syncedNode: ReactNode;
   if (!status) {
-    syncedNode = <>verificando Steam…</>;
+    syncedNode = <>checking Steam…</>;
   } else if (!steam?.configured) {
     syncedNode = (
       <>
-        Steam opcional · <Link to="/ajustes">configurar</Link>
+        Steam optional · <Link to="/ajustes">set up</Link>
       </>
     );
   } else if (steam.error) {
-    syncedNode = <span className="synced-err">erro na última sincronização</span>;
+    syncedNode = <span className="synced-err">last sync failed</span>;
   } else if (steam.last_sync_at) {
-    syncedNode = <>sincronizado {timeAgo(steam.last_sync_at)} · Valve Matchmaking</>;
+    syncedNode = <>synced {timeAgo(steam.last_sync_at)} · Valve Matchmaking</>;
   } else {
-    syncedNode = <>conectada · aguardando primeira sincronização</>;
+    syncedNode = <>connected · waiting for first sync</>;
   }
   const syncedOk = Boolean(status && steam?.configured && !steam.error && steam.last_sync_at);
 
   const topBar = (
     <div className="top">
-      <h1>Partidas</h1>
-      <span className="count" title="Total de partidas">
+      <h1>Matches</h1>
+      <span className="count" title="Total matches">
         {matchesLoaded ? formatInt(matches.length) : '—'}
       </span>
       <span className={`synced${status && steam?.configured && steam.error ? ' bad' : ''}`}>{syncedOk ? <CheckIcon size={12} /> : <ClockIcon size={12} />}{syncedNode}</span>
@@ -245,13 +246,13 @@ export function MatchesPage() {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar mapa, share code…"
-          aria-label="Buscar partidas por mapa ou share code"
+          placeholder="Search map, share code…"
+          aria-label="Search matches by map or share code"
           spellCheck={false}
           autoComplete="off"
         />
         {query ? (
-          <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Limpar busca">
+          <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">
             <CloseIcon size={12} />
           </button>
         ) : null}
@@ -260,30 +261,30 @@ export function MatchesPage() {
         type="button"
         className="btn sm upload-btn"
         onClick={() => setCodeModalOpen(true)}
-        title="Adicionar uma partida pelo share code do CS2 (Watch → Your Matches)"
+        title="Add a match by its CS2 share code (Watch → Your Matches)"
       >
         <PlayIcon size={13} />
-        Colar share code
+        Paste share code
       </button>
       <button
         type="button"
         className="btn sm upload-btn"
         onClick={() => void importFromCs2()}
         disabled={importing}
-        title="Importar as demos que o CS2 baixou (Watch → Your Matches → Download)"
+        title="Import the demos CS2 downloaded (Watch → Your Matches → Download)"
       >
         {importing ? <Spinner size={13} /> : <FolderIcon size={14} />}
-        {importing ? 'Importando…' : 'Importar do CS2'}
+        {importing ? 'Importing…' : 'Import from CS2'}
       </button>
       <button
         type="button"
         className="btn sm upload-btn"
         onClick={() => fileRef.current?.click()}
         disabled={uploading}
-        title="Enviar um arquivo .dem, .dem.gz, .dem.bz2 ou .dem.zst"
+        title="Upload a .dem, .dem.gz, .dem.bz2 or .dem.zst file"
       >
         {uploading ? <Spinner size={13} /> : <UploadIcon size={14} />}
-        {uploading ? 'Enviando…' : 'Enviar demo'}
+        {uploading ? 'Uploading…' : 'Upload demo'}
       </button>
       <input
         ref={fileRef}
@@ -299,7 +300,7 @@ export function MatchesPage() {
     </div>
   );
 
-  // ---- estados de carregamento / erro da lista ----
+  // ---- list loading / error states ----
   if (!matchesLoaded && matchesError) {
     return (
       <div className="matches-page">
@@ -309,10 +310,10 @@ export function MatchesPage() {
             <div className="feedback-ic bad">
               <CalendarIcon size={24} />
             </div>
-            <h2>Não foi possível carregar as partidas</h2>
+            <h2>Could not load matches</h2>
             <p>{matchesError}</p>
             <button type="button" className="btn primary feedback-btn" onClick={() => void refreshMatches()}>
-              Tentar novamente
+              Try again
             </button>
           </div>
         </div>
@@ -327,15 +328,15 @@ export function MatchesPage() {
         {topBar}
         <div className="content content-single">
           <div className="boot-inline">
-            <Spinner size={22} label="Carregando partidas" />
-            <span>Carregando partidas…</span>
+            <Spinner size={22} label="Loading matches" />
+            <span>Loading matches…</span>
           </div>
         </div>
       </div>
     );
   }
 
-  // ---- estado vazio (nenhuma partida) ----
+  // ---- empty state (no matches) ----
   if (matches.length === 0) {
     return (
       <div className="matches-page">
@@ -345,10 +346,10 @@ export function MatchesPage() {
             <div className="empty-ic">
               <ClapperIcon size={30} />
             </div>
-            <h2>Comece com uma demo</h2>
+            <h2>Start with a demo</h2>
             <p>
-              Arraste um arquivo <code>.dem</code> para qualquer lugar desta tela, importe as demos que você baixou
-              no CS2 ou cole um <b>share code</b>. <b>Nenhum login ou credencial Steam é necessário.</b>
+              Drag a <code>.dem</code> file anywhere on this screen, import the demos you downloaded
+              in CS2 or paste a <b>share code</b>. <b>No Steam login or credentials needed.</b>
             </p>
             <div className="empty-actions">
               <button
@@ -358,7 +359,7 @@ export function MatchesPage() {
                 disabled={importing}
               >
                 {importing ? <Spinner size={14} /> : <FolderIcon size={15} />}
-                {importing ? 'Importando do CS2…' : 'Importar do CS2'}
+                {importing ? 'Importing from CS2…' : 'Import from CS2'}
               </button>
               <button
                 type="button"
@@ -367,30 +368,30 @@ export function MatchesPage() {
                 disabled={uploading}
               >
                 {uploading ? <Spinner size={14} /> : <UploadIcon size={15} />}
-                {uploading ? 'Enviando demo…' : 'Enviar arquivo .dem'}
+                {uploading ? 'Uploading demo…' : 'Upload .dem file'}
               </button>
               <button type="button" className="btn lg" onClick={() => setCodeModalOpen(true)}>
                 <PlayIcon size={15} />
-                Colar share code
+                Paste share code
               </button>
             </div>
             <p className="hint">
-              <b>Importar do CS2</b>: baixe a demo pelo jogo em <b>Watch → Your Matches → Download</b> e o FragClip
-              importa da pasta <code>replays</code>. <b>Colar share code</b>: adiciona a partida pelo código
-              <code>CSGO-…</code>; depois clique em <b>Baixar demo</b> com a Steam aberta e o CS2 fechado.
+              <b>Import from CS2</b>: download the demo in-game under <b>Watch → Your Matches → Download</b> and FragClip
+              imports it from the <code>replays</code> folder. <b>Paste share code</b>: adds the match by its
+              <code>CSGO-…</code> code; then click <b>Download demo</b> with Steam running and CS2 closed.
             </p>
             <p className="hint">
               {steamConfigured ? (
                 <>
-                  Quer sync automática das suas partidas?{' '}
+                  Want automatic sync for your matches?{' '}
                   <button type="button" className="link-btn" onClick={() => void sync()} disabled={syncing}>
-                    {syncing ? 'Sincronizando…' : 'Sincronizar Steam'}
+                    {syncing ? 'Syncing…' : 'Sync Steam'}
                   </button>
                 </>
               ) : (
                 <>
-                  Sincronizar partidas automaticamente pela Steam é <Link to="/ajustes">opcional</Link> — configure em
-                  Ajustes se quiser.
+                  Automatic match sync through Steam is <Link to="/ajustes">optional</Link> — set it up in
+                  Settings if you want.
                 </>
               )}
             </p>
@@ -402,7 +403,7 @@ export function MatchesPage() {
     );
   }
 
-  // ---- detalhe (coluna direita) ----
+  // ---- detail (right column) ----
   let detailNode: ReactNode;
   if (matchDetail.detail) {
     detailNode = (
@@ -417,16 +418,16 @@ export function MatchesPage() {
           <div className="feedback-ic bad">
             <CalendarIcon size={22} />
           </div>
-          <h2>{notFound ? 'Partida não encontrada' : 'Não foi possível carregar a partida'}</h2>
+          <h2>{notFound ? 'Match not found' : 'Could not load the match'}</h2>
           <p>
             {notFound
-              ? 'Essa partida não está mais na lista local. Escolha outra partida ao lado.'
+              ? 'This match is no longer in the local list. Pick another match next to it.'
               : err.detail}
           </p>
           <div className="feedback-actions">
             {!notFound ? (
               <button type="button" className="btn" onClick={matchDetail.reload}>
-                Tentar novamente
+                Try again
               </button>
             ) : (
               <button
@@ -434,7 +435,7 @@ export function MatchesPage() {
                 className="btn primary"
                 onClick={() => navigate(`/partidas/${encodeURIComponent(matches[0].id)}`)}
               >
-                Ver partida mais recente
+                View latest match
               </button>
             )}
           </div>
@@ -445,14 +446,14 @@ export function MatchesPage() {
     detailNode = (
       <div className="detail detail-placeholder">
         {id ? (
-          <Spinner size={24} label="Carregando partida" />
+          <Spinner size={24} label="Loading match" />
         ) : (
           <div className="state-panel">
             <div className="state-ic">
               <CalendarIcon size={24} />
             </div>
-            <h3>Selecione uma partida</h3>
-            <p>Escolha uma partida na lista para ver os momentos, as estatísticas e gerar highlights.</p>
+            <h3>Select a match</h3>
+            <p>Pick a match from the list to see the moments, the stats and generate highlights.</p>
           </div>
         )}
       </div>
@@ -466,9 +467,9 @@ export function MatchesPage() {
         <div className="list">
           <div className="listhead">
             <span>
-              Recentes · {formatInt(filtered.length)} de {formatInt(matches.length)}
+              Recent · {formatInt(filtered.length)} of {formatInt(matches.length)}
             </span>
-            <div className="filters" role="group" aria-label="Filtrar por modo">
+            <div className="filters" role="group" aria-label="Filter by mode">
               {MODE_FILTERS.map((filter) => (
                 <button
                   key={filter.key}
@@ -486,17 +487,17 @@ export function MatchesPage() {
             {filtered.length === 0 ? (
               <div className="list-empty">
                 <p>
-                  Nenhuma partida encontrada
+                  No matches found
                   {query.trim() ? (
                     <>
                       {' '}
-                      para <b>“{query.trim()}”</b>
+                      for <b>“{query.trim()}”</b>
                     </>
                   ) : null}
                   .
                 </p>
                 <button type="button" className="btn sm" onClick={clearFilters}>
-                  Limpar filtros
+                  Clear filters
                 </button>
               </div>
             ) : (
@@ -506,10 +507,10 @@ export function MatchesPage() {
           {hasFilters && filtered.length > 0 ? (
             <div className="list-foot">
               <span>
-                Mostrando {formatInt(filtered.length)} de {formatInt(matches.length)} partidas
+                Showing {formatInt(filtered.length)} of {formatInt(matches.length)} matches
               </span>
               <button type="button" className="link-btn" onClick={clearFilters}>
-                Limpar filtros
+                Clear filters
               </button>
             </div>
           ) : null}

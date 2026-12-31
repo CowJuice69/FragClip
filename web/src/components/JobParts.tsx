@@ -19,12 +19,12 @@ export function JobTypeIcon({ type, size = 15 }: { type: Job['type']; size?: num
 
 interface JobProgressProps {
   job: Job;
-  /** Texto opcional antes do título (ex.: "Analisando"). */
+  /** Optional text before the title (e.g. "Analyzing"). */
   verb?: string;
   compact?: boolean;
 }
 
-/** Cartão de progresso inline para um job específico (análise, download, instalação). */
+/** Inline progress card for a specific job (analysis, download, install). */
 export function JobProgress({ job, verb, compact = false }: JobProgressProps) {
   const pct = Math.round(clamp01(job.progress) * 100);
   const detail = jobDetailLine(job);
@@ -37,7 +37,7 @@ export function JobProgress({ job, verb, compact = false }: JobProgressProps) {
       <div className="qi">
         <div className="qt">
           {prefix} · {job.title}
-          {job.status === 'queued' ? ' (na fila)' : ''}
+          {job.status === 'queued' ? ' (queued)' : ''}
         </div>
         {detail ? <div className="qs">{detail}</div> : null}
         <div
@@ -46,7 +46,7 @@ export function JobProgress({ job, verb, compact = false }: JobProgressProps) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
-          aria-label="Progresso"
+          aria-label="Progress"
         >
           <i style={{ width: `${pct}%` }} />
         </div>
@@ -56,7 +56,7 @@ export function JobProgress({ job, verb, compact = false }: JobProgressProps) {
   );
 }
 
-/** Cartão de progresso global (mostrado acima da barra de ações em Partidas). */
+/** Global progress card (shown above the action bar in Matches). */
 export function JobQueueCard({ running, queued }: { running: Job | null; queued: number }) {
   if (!running) {
     if (queued <= 0) return null;
@@ -66,8 +66,8 @@ export function JobQueueCard({ running, queued }: { running: Job | null; queued:
           <QueueClockIcon size={15} />
         </div>
         <div className="qi">
-          <div className="qt">Na fila · {plural(queued, 'job', 'jobs')}</div>
-          <div className="qs">Aguardando a vez para executar…</div>
+          <div className="qt">Queued · {plural(queued, 'job', 'jobs')}</div>
+          <div className="qs">Waiting for its turn…</div>
         </div>
       </div>
     );
@@ -91,13 +91,13 @@ export function JobQueueCard({ running, queued }: { running: Job | null; queued:
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
-          aria-label="Progresso do job em execução"
+          aria-label="Running job progress"
         >
           <i style={{ width: `${pct}%` }} />
         </div>
       </div>
       <div className="qpct">{pct}%</div>
-      {queued > 0 ? <div className="qmore">+{queued} na fila</div> : null}
+      {queued > 0 ? <div className="qmore">+{queued} queued</div> : null}
     </div>
   );
 }

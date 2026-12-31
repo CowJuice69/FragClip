@@ -32,7 +32,7 @@ export function Header() {
 
   return (
     <header className="hdr">
-      <Link to="/partidas" className="brand" aria-label="FragClip — ir para Partidas">
+      <Link to="/partidas" className="brand" aria-label="FragClip — go to Matches">
         <div className="mark">
           <BoltIcon size={18} />
         </div>
@@ -42,52 +42,52 @@ export function Header() {
         </div>
       </Link>
 
-      <nav className="hnav" aria-label="Navegação principal">
+      <nav className="hnav" aria-label="Main navigation">
         <NavLink to="/partidas" className={navClass}>
           <CalendarIcon />
-          Partidas
+          Matches
           {newCount > 0 ? (
             <span className="badge">
-              {formatInt(newCount)} {newCount === 1 ? 'nova' : 'novas'}
+              {formatInt(newCount)} new
             </span>
           ) : null}
         </NavLink>
         <NavLink to="/biblioteca" className={navClass}>
           <ClapperIcon />
-          Biblioteca
+          Library
           {clipsCount > 0 ? <span className="badge ok">{formatInt(clipsCount)}</span> : null}
         </NavLink>
         <NavLink to="/fila" className={navClass}>
           <QueueClockIcon />
-          Fila de render
+          Render queue
           {activeJobsCount > 0 ? <span className="badge">{formatInt(activeJobsCount)}</span> : null}
         </NavLink>
         <NavLink to="/efeitos" className={navClass}>
           <SparkIcon />
-          Efeitos
+          Effects
         </NavLink>
         <NavLink to="/ajustes" className={navClass}>
           <GearIcon />
-          Ajustes
+          Settings
         </NavLink>
       </nav>
 
       <div className="hsp" />
 
       {!status ? (
-        <div className="agent idle" title="Verificando o agente local…">
+        <div className="agent idle" title="Checking the local agent…">
           <span className="dot" />
-          <b>Agente</b> verificando…
+          <b>Agent</b> checking…
         </div>
       ) : toolsOk ? (
-        <div className="agent" title="Agente no PC online — HLAE, FFmpeg e CS2 prontos">
+        <div className="agent" title="PC agent online — HLAE, FFmpeg and CS2 ready">
           <span className="dot" />
-          <b>Agente</b> PC online <span className="extra">· HLAE ok</span>
+          <b>Agent</b> PC online <span className="extra">· HLAE ok</span>
         </div>
       ) : (
-        <Link to="/ajustes" className="agent warn" title="Ferramentas pendentes — abrir Ajustes">
+        <Link to="/ajustes" className="agent warn" title="Tools pending — open Settings">
           <span className="dot" />
-          <b>Ferramentas</b> pendentes
+          <b>Tools</b> pending
         </Link>
       )}
 
@@ -97,10 +97,10 @@ export function Header() {
           className="btn sync-btn"
           onClick={() => void sync()}
           disabled={syncing}
-          title="Buscar novas partidas na Valve Matchmaking (sincronização automática opcional)"
+          title="Fetch new matches from Valve Matchmaking (optional automatic sync)"
         >
           <SyncIcon spin={syncing} />
-          {syncing ? 'Sincronizando…' : 'Sincronizar Steam'}
+          {syncing ? 'Syncing…' : 'Sync Steam'}
         </button>
       ) : null}
 
@@ -110,18 +110,18 @@ export function Header() {
             {initials(userName)}
           </div>
           <div className="user-txt">
-            <div className="nm">{userName ?? 'Jogador'}</div>
-            <div className="id">{shortSteamId(steamid, 'Steam não vinculada')}</div>
+            <div className="nm">{userName ?? 'Player'}</div>
+            <div className="id">{shortSteamId(steamid, 'Steam not linked')}</div>
           </div>
         </div>
       ) : (
-        <Link to="/ajustes" className="user user-off" title="Sincronização automática com a Steam é opcional — configure em Ajustes">
+        <Link to="/ajustes" className="user user-off" title="Automatic Steam sync is optional — set it up in Settings">
           <div className="avatar" aria-hidden="true">
             ?
           </div>
           <div className="user-txt">
-            <div className="nm">Steam opcional</div>
-            <div className="id">Sync automática desligada</div>
+            <div className="nm">Steam optional</div>
+            <div className="id">Auto sync off</div>
           </div>
         </Link>
       )}

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Backend FastAPI local. O frontend nunca inicia o backend; apenas faz proxy das rotas.
+// Local FastAPI backend. The frontend never starts the backend; it only proxies the routes.
 const BACKEND = 'http://127.0.0.1:8765';
 
 export default defineConfig({

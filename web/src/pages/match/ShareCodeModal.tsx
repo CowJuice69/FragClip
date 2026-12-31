@@ -13,9 +13,9 @@ interface ShareCodeModalProps {
 }
 
 /**
- * "Colar share code": adiciona uma partida da Valve pelo código CSGO-…
- * (Watch → Your Matches → copiar link). Não precisa de API key nem Auth Code;
- * a demo é baixada depois pelo Game Coordinator usando a Steam local aberta.
+ * "Paste share code": adds a Valve match by its CSGO-… code
+ * (Watch → Your Matches → copy link). No API key or Auth Code needed;
+ * the demo is downloaded later through the Game Coordinator using the running local Steam.
  */
 export function ShareCodeModal({ onClose }: ShareCodeModalProps) {
   const { refreshMatches, refreshStatus } = useApp();
@@ -29,18 +29,18 @@ export function ShareCodeModal({ onClose }: ShareCodeModalProps) {
     event.preventDefault();
     const value = code.trim();
     if (!value) {
-      setError('Cole um share code de partida (CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX).');
+      setError('Paste a match share code (CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX).');
       return;
     }
     if (!/CSGO/i.test(value)) {
-      setError('O share code começa com CSGO- e tem 5 blocos de 5 caracteres.');
+      setError('The share code starts with CSGO- and has 5 blocks of 5 characters.');
       return;
     }
     setError(null);
     setSubmitting(true);
     try {
       const result = await api.addMatchByCode(value);
-      toast.success('Partida adicionada', `${matchTitle(result.match)} · agora clique em Baixar demo.`);
+      toast.success('Match added', `${matchTitle(result.match)} · now click Download demo.`);
       await Promise.allSettled([refreshMatches(), refreshStatus()]);
       onClose();
       navigate(`/partidas/${encodeURIComponent(result.match.id)}`);
@@ -52,18 +52,18 @@ export function ShareCodeModal({ onClose }: ShareCodeModalProps) {
   };
 
   return (
-    <Modal title="Colar share code" onClose={onClose} size="sm" labelledBy="share-code-title">
+    <Modal title="Paste share code" onClose={onClose} size="sm" labelledBy="share-code-title">
       <div className="modal-head">
-        <h3 id="share-code-title">Adicionar partida por share code</h3>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
+        <h3 id="share-code-title">Add match by share code</h3>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
           <CloseIcon size={16} />
         </button>
       </div>
 
       <form className="modal-body" onSubmit={(event) => void handleSubmit(event)} noValidate>
         <p className="modal-text">
-          No CS2, abra <b>Watch → Your Matches</b>, escolha a partida e copie o <b>share code</b> (ou cole o link de
-          compartilhamento inteiro).
+          In CS2, open <b>Watch → Your Matches</b>, pick the match and copy the <b>share code</b> (or paste the whole
+          share link).
         </p>
         <label className="field">
           <span className="field-label">Share code</span>
@@ -89,19 +89,19 @@ export function ShareCodeModal({ onClose }: ShareCodeModalProps) {
           <div className="modal-note">
             <InfoIcon size={15} />
             <span>
-              Não precisa de login nem de credenciais Steam. Depois de adicionar, clique em <b>Baixar demo</b> com a
-              Steam aberta e o CS2 fechado: o FragClip resolve o link pelo Game Coordinator. O link da demo expira em
-              cerca de 1 mês.
+              No Steam login or credentials needed. After adding, click <b>Download demo</b> with
+              Steam running and CS2 closed: FragClip resolves the link through the Game Coordinator. The demo link expires
+              after about 1 month.
             </span>
           </div>
         )}
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={onClose} disabled={submitting}>
-            Cancelar
+            Cancel
           </button>
           <button type="submit" className="btn primary" disabled={submitting}>
             {submitting ? <Spinner size={14} /> : <PlayIcon size={14} />}
-            {submitting ? 'Adicionando…' : 'Adicionar partida'}
+            {submitting ? 'Adding…' : 'Add match'}
           </button>
         </div>
       </form>

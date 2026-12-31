@@ -19,7 +19,7 @@ const FALLBACK_PRESETS = ['clean', 'flash', 'hype'];
 
 function formatSecondsLabel(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value)} s`;
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)} s`;
 }
 
 export function EffectsPage() {
@@ -69,7 +69,7 @@ export function EffectsPage() {
     [],
   );
 
-  // Inicializa o formulário uma única vez, quando os ajustes chegam da API.
+  // Initializes the form once, when the settings arrive from the API.
   useEffect(() => {
     if (initialized || !settings) return;
     applyToForm(settings);
@@ -101,8 +101,8 @@ export function EffectsPage() {
     return (
       <div className="page-scroll">
         <div className="boot-inline">
-          <Spinner size={22} label="Carregando efeitos" />
-          <span>Carregando efeitos e ajustes…</span>
+          <Spinner size={22} label="Loading effects" />
+          <span>Loading effects and settings…</span>
         </div>
       </div>
     );
@@ -112,12 +112,12 @@ export function EffectsPage() {
     return (
       <div className="page-scroll">
         <div className="top">
-          <h1>Efeitos</h1>
+          <h1>Effects</h1>
         </div>
         <div className="container">
           <InlineError
-            title="Não foi possível carregar os efeitos"
-            message="Os presets e ajustes não puderam ser lidos do servidor local."
+            title="Could not load effects"
+            message="The presets and settings could not be read from the local server."
             onRetry={() => void load()}
           />
         </div>
@@ -131,19 +131,19 @@ export function EffectsPage() {
     if (saving) return;
     const nextErrors: FormErrors = {};
     if (!topN.trim() || !Number.isInteger(parsed.topN) || parsed.topN < 1 || parsed.topN > 10) {
-      nextErrors.topN = 'Use um número inteiro entre 1 e 10.';
+      nextErrors.topN = 'Use a whole number between 1 and 10.';
     }
     if (!leadIn.trim() || !Number.isFinite(parsed.leadIn) || parsed.leadIn < 1 || parsed.leadIn > 8) {
-      nextErrors.leadIn = 'Use um valor entre 1 e 8 segundos.';
+      nextErrors.leadIn = 'Use a value between 1 and 8 seconds.';
     }
     if (!leadOut.trim() || !Number.isFinite(parsed.leadOut) || parsed.leadOut < 1 || parsed.leadOut > 6) {
-      nextErrors.leadOut = 'Use um valor entre 1 e 6 segundos.';
+      nextErrors.leadOut = 'Use a value between 1 and 6 seconds.';
     }
     if (presets.length > 0 && !presets.some((item) => item.id === preset)) {
-      nextErrors.preset = 'Escolha um preset válido.';
+      nextErrors.preset = 'Choose a valid preset.';
     }
     if (resolutions.length > 0 && !resolutions.some((item) => item.id === resolution)) {
-      nextErrors.resolution = 'Escolha uma resolução válida.';
+      nextErrors.resolution = 'Choose a valid resolution.';
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -160,9 +160,9 @@ export function EffectsPage() {
       applySettings(updated);
       applyToForm(updated);
       setBaseline(updated);
-      toast.success('Efeitos e ajustes salvos', 'Os padrões já valem para os próximos renders em Partidas.');
+      toast.success('Effects and settings saved', 'The defaults already apply to the next renders in Matches.');
     } catch (error) {
-      toast.error('Não foi possível salvar os ajustes', toApiError(error).detail);
+      toast.error('Could not save the settings', toApiError(error).detail);
     } finally {
       setSaving(false);
     }
@@ -181,12 +181,12 @@ export function EffectsPage() {
   return (
     <div className="page-scroll">
       <div className="top">
-        <h1>Efeitos</h1>
+        <h1>Effects</h1>
         <span className="count">{formatInt(presetList.length)}</span>
-        <span className="synced">presets de render e padrões de seleção de momentos</span>
+        <span className="synced">render presets and moment selection defaults</span>
         <div className="grow" />
         <button type="button" className="btn sm" onClick={() => void load()} disabled={refreshing}>
-          {refreshing ? 'Atualizando…' : 'Recarregar'}
+          {refreshing ? 'Refreshing…' : 'Reload'}
         </button>
       </div>
 
@@ -194,16 +194,16 @@ export function EffectsPage() {
         <section className="card sec" aria-labelledby="sec-presets-title">
           <div className="sec-head">
             <div>
-              <h2 id="sec-presets-title">Preset padrão</h2>
+              <h2 id="sec-presets-title">Default preset</h2>
               <p>
-                Os presets são aplicados na hora do render — a escolha aqui só define o padrão usado na página
-                Partidas (dá para trocar em cada render, na barra de ações).
+                Presets are applied at render time — the choice here only sets the default used on the
+                Matches page (you can change it for each render in the action bar).
               </p>
             </div>
           </div>
 
           {presetsLoaded || presets.length > 0 ? (
-            <div className="preset-grid" role="radiogroup" aria-label="Preset padrão">
+            <div className="preset-grid" role="radiogroup" aria-label="Default preset">
               {presetList.map((item) => {
                 const on = preset === item.id;
                 return (
@@ -230,15 +230,15 @@ export function EffectsPage() {
                     <span className="preset-top">
                       <span className={`radio${on ? ' on' : ''}`} aria-hidden="true" />
                       <span className="preset-name">{item.name}</span>
-                      {on ? <span className="preset-cur">Padrão</span> : null}
+                      {on ? <span className="preset-cur">Default</span> : null}
                     </span>
-                    <span className="preset-desc">{item.description || 'Preset de render do FragClip.'}</span>
+                    <span className="preset-desc">{item.description || 'FragClip render preset.'}</span>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <p className="muted">Nenhum preset disponível no momento.</p>
+            <p className="muted">No presets available right now.</p>
           )}
           {errors.preset ? (
             <p className="error-text" role="alert">
@@ -250,17 +250,17 @@ export function EffectsPage() {
         <section className="card sec" aria-labelledby="sec-output-title">
           <div className="sec-head">
             <div>
-              <h2 id="sec-output-title">Saída e seleção</h2>
+              <h2 id="sec-output-title">Output and selection</h2>
               <p>
-                Resolução padrão dos clipes, quantidade de momentos no modo automático e margens de contexto antes e
-                depois de cada momento.
+                Default clip resolution, number of moments in auto mode and context margins before and
+                after each moment.
               </p>
             </div>
           </div>
 
           <div className="form-grid">
             <label className="field">
-              <span className="field-label">Resolução padrão</span>
+              <span className="field-label">Default resolution</span>
               <select
                 className="input"
                 value={resolution}
@@ -279,7 +279,7 @@ export function EffectsPage() {
               <span className="hint">
                 {selectedResolution
                   ? `${selectedResolution.width}×${selectedResolution.height} · ${selectedResolution.fps} fps`
-                  : 'Resolução e taxa de quadros usadas ao gerar os clipes.'}
+                  : 'Resolution and frame rate used when generating clips.'}
               </span>
               {errors.resolution ? (
                 <span className="error-text" role="alert">
@@ -289,7 +289,7 @@ export function EffectsPage() {
             </label>
 
             <label className="field">
-              <span className="field-label">Top N de momentos</span>
+              <span className="field-label">Top N moments</span>
               <input
                 className="input"
                 type="number"
@@ -303,7 +303,7 @@ export function EffectsPage() {
                   setErrors((prev) => ({ ...prev, topN: undefined }));
                 }}
               />
-              <span className="hint">Quantos momentos vêm marcados no modo automático (1–10).</span>
+              <span className="hint">How many moments are checked in auto mode (1–10).</span>
               {errors.topN ? (
                 <span className="error-text" role="alert">
                   {errors.topN}
@@ -312,7 +312,7 @@ export function EffectsPage() {
             </label>
 
             <label className="field">
-              <span className="field-label">Contexto antes do momento (lead-in)</span>
+              <span className="field-label">Context before the moment (lead-in)</span>
               <input
                 className="input"
                 type="number"
@@ -326,7 +326,7 @@ export function EffectsPage() {
                   setErrors((prev) => ({ ...prev, leadIn: undefined }));
                 }}
               />
-              <span className="hint">Segundos gravados antes de cada momento (1–8 s).</span>
+              <span className="hint">Seconds recorded before each moment (1–8 s).</span>
               {errors.leadIn ? (
                 <span className="error-text" role="alert">
                   {errors.leadIn}
@@ -335,7 +335,7 @@ export function EffectsPage() {
             </label>
 
             <label className="field">
-              <span className="field-label">Contexto depois do momento (lead-out)</span>
+              <span className="field-label">Context after the moment (lead-out)</span>
               <input
                 className="input"
                 type="number"
@@ -349,7 +349,7 @@ export function EffectsPage() {
                   setErrors((prev) => ({ ...prev, leadOut: undefined }));
                 }}
               />
-              <span className="hint">Segundos gravados depois de cada momento (1–6 s).</span>
+              <span className="hint">Seconds recorded after each moment (1–6 s).</span>
               {errors.leadOut ? (
                 <span className="error-text" role="alert">
                   {errors.leadOut}
@@ -361,21 +361,21 @@ export function EffectsPage() {
           <div className="sec-actions">
             <button type="button" className="btn primary" onClick={() => void handleSave()} disabled={!dirty || saving}>
               {saving ? <Spinner size={14} /> : <CheckIcon size={13} />}
-              {saving ? 'Salvando…' : 'Salvar'}
+              {saving ? 'Saving…' : 'Save'}
             </button>
             {dirty ? (
               <button type="button" className="btn ghost" onClick={handleReset} disabled={saving}>
-                Descartar alterações
+                Discard changes
               </button>
             ) : (
               <span className="saved-note">
                 <CheckIcon size={12} />
-                Tudo salvo
+                All saved
               </span>
             )}
             {selectedPreset && baseline ? (
               <span className="form-summary">
-                Padrão atual: <b>{selectedPreset.name}</b> · <b>{resolution}</b> · top <b>{formatInt(baseline.top_n)}</b>{' '}
+                Current defaults: <b>{selectedPreset.name}</b> · <b>{resolution}</b> · top <b>{formatInt(baseline.top_n)}</b>{' '}
                 · lead-in <b>{formatSecondsLabel(baseline.lead_in_s)}</b> · lead-out{' '}
                 <b>{formatSecondsLabel(baseline.lead_out_s)}</b>
               </span>
@@ -383,12 +383,12 @@ export function EffectsPage() {
           </div>
         </section>
 
-        <section className="card sec sec-note" aria-label="Como os efeitos funcionam">
+        <section className="card sec sec-note" aria-label="How effects work">
           <p className="hint">
-            <b>Como funciona:</b> o preset escolhido define o acabamento do clipe no momento do render — <b>Clean</b>{' '}
-            aplica fade e título discreto, <b>Flash</b> adiciona um flash branco em cada kill e <b>Hype</b> combina
-            flash, vinheta e título destacado. As mudanças de lead-in/lead-out e top N valem para as próximas análises
-            e seleções automáticas.
+            <b>How it works:</b> the chosen preset defines the clip finish at render time — <b>Clean</b>{' '}
+            applies a fade and a discreet title, <b>Flash</b> adds a white flash on every kill and <b>Hype</b> combines
+            flash, vignette and a bold title. Lead-in/lead-out and top N changes apply to the next analyses
+            and automatic selections.
           </p>
         </section>
       </div>

@@ -6,9 +6,9 @@ import { useToast } from '../context/ToastContext';
 import { formatInt, matchTitle } from '../utils/format';
 
 /**
- * "Importar do CS2": lê a pasta `game/csgo/replays` do CS2 (demos baixadas pelo
- * próprio jogo em Watch → Your Matches → Download) e importa as novas.
- * Funciona sem nenhuma credencial Steam.
+ * "Import from CS2": reads CS2's `game/csgo/replays` folder (demos downloaded by
+ * the game itself under Watch → Your Matches → Download) and imports the new ones.
+ * Works without any Steam credentials.
  */
 export function useCs2Import(): { importing: boolean; importFromCs2: () => Promise<void> } {
   const { refreshMatches, refreshJobs, refreshStatus, trackJobs } = useApp();
@@ -23,17 +23,17 @@ export function useCs2Import(): { importing: boolean; importFromCs2: () => Promi
       const replays = await api.getCs2Replays();
       if (!replays.dir_exists) {
         toast.info(
-          'Nenhuma pasta de replays do CS2 encontrada',
+          'No CS2 replays folder found',
           replays.dir
-            ? `Baixe uma demo pelo jogo (Watch → Your Matches → Download). A pasta esperada é ${replays.dir}.`
-            : 'O CS2 não foi encontrado neste PC. Instale o jogo pela Steam ou envie um arquivo .dem.',
+            ? `Download a demo in-game (Watch → Your Matches → Download). The expected folder is ${replays.dir}.`
+            : 'CS2 was not found on this PC. Install the game through Steam or upload a .dem file.',
         );
         return;
       }
       if (replays.demos.length === 0) {
         toast.info(
-          'Nenhuma demo na pasta do CS2',
-          'No CS2, abra Watch → Your Matches, escolha a partida e clique em Download. Depois clique em Importar do CS2 de novo.',
+          'No demos in the CS2 folder',
+          'In CS2, open Watch → Your Matches, pick the match and click Download. Then click Import from CS2 again.',
         );
         return;
       }
@@ -44,25 +44,25 @@ export function useCs2Import(): { importing: boolean; importFromCs2: () => Promi
       if (imported.length > 0) {
         const first = imported[0].match;
         toast.success(
-          `${formatInt(imported.length)} ${imported.length === 1 ? 'demo importada' : 'demos importadas'}`,
+          `${formatInt(imported.length)} ${imported.length === 1 ? 'demo imported' : 'demos imported'}`,
           imported.length === 1
-            ? `Análise na fila · ${matchTitle(first)}`
-            : `Análise na fila para ${formatInt(imported.length)} partidas do CS2.`,
+            ? `Analysis queued · ${matchTitle(first)}`
+            : `Analysis queued for ${formatInt(imported.length)} CS2 matches.`,
         );
         await Promise.allSettled([refreshMatches(), refreshJobs(), refreshStatus()]);
         navigate(`/partidas/${encodeURIComponent(first.id)}`);
       } else if (result.skipped > 0) {
         toast.info(
-          'Tudo já importado',
-          `${formatInt(result.skipped)} ${result.skipped === 1 ? 'demo desta pasta já está' : 'demos desta pasta já estão'} na sua lista de partidas.`,
+          'Everything already imported',
+          `${formatInt(result.skipped)} ${result.skipped === 1 ? 'demo from this folder is' : 'demos from this folder are'} already in your match list.`,
         );
       } else if (result.errors.length > 0) {
-        toast.error('Não foi possível importar as demos', result.errors[0]);
+        toast.error('Could not import the demos', result.errors[0]);
       } else {
-        toast.info('Nada para importar', 'Nenhuma demo nova foi encontrada na pasta do CS2.');
+        toast.info('Nothing to import', 'No new demos were found in the CS2 folder.');
       }
     } catch (error) {
-      toast.error('Não foi possível importar do CS2', toApiError(error).detail);
+      toast.error('Could not import from CS2', toApiError(error).detail);
     } finally {
       setImporting(false);
     }

@@ -31,7 +31,7 @@ const ToastContext = createContext<ToastApi | null>(null);
 
 export function useToast(): ToastApi {
   const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast precisa estar dentro de <ToastProvider>.');
+  if (!ctx) throw new Error('useToast must be used within <ToastProvider>.');
   return ctx;
 }
 
@@ -84,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="toasts" role="region" aria-label="Notificações" aria-live="polite">
+      <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
             <span className="toast-ic" aria-hidden="true">
@@ -104,7 +104,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               className="toast-x"
               onClick={() => remove(toast.id)}
-              aria-label="Fechar notificação"
+              aria-label="Close notification"
             >
               <CloseIcon size={12} />
             </button>

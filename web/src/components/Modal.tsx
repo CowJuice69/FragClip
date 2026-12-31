@@ -5,13 +5,13 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   size?: 'sm' | 'md' | 'lg';
-  /** id do elemento que contém o título visível (acessibilidade). */
+  /** id of the element holding the visible title (accessibility). */
   labelledBy?: string;
 }
 
 /**
- * Modal acessível: fecha com ESC, clique no backdrop e botão de fechar.
- * Mantém o foco dentro do diálogo enquanto aberto e o devolve ao fechar.
+ * Accessible modal: closes on ESC, backdrop click and the close button.
+ * Keeps focus inside the dialog while open and returns it on close.
  */
 export function Modal({ title, onClose, children, size = 'md', labelledBy }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);

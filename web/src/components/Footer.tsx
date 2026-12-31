@@ -6,16 +6,16 @@ export function Footer() {
   const steam = status?.steam;
   const tools = status?.tools;
 
-  let steamText = 'verificando…';
+  let steamText = 'checking…';
   if (status) {
     if (!steam?.configured) {
-      steamText = 'não configurada';
+      steamText = 'not configured';
     } else if (steam.error) {
-      steamText = `erro na última sincronização`;
+      steamText = `last sync failed`;
     } else if (steam.last_sync_at) {
-      steamText = `sincronizado ${timeAgo(steam.last_sync_at)}`;
+      steamText = `synced ${timeAgo(steam.last_sync_at)}`;
     } else {
-      steamText = 'conectada · aguardando sincronização';
+      steamText = 'connected · waiting for sync';
     }
   }
 
@@ -23,7 +23,7 @@ export function Footer() {
   const matches = status?.stats?.matches ?? 0;
 
   const agentOnline = tools?.agent?.online ?? false;
-  const agentText = !status ? 'verificando…' : agentOnline ? 'PC online' : 'offline';
+  const agentText = !status ? 'checking…' : agentOnline ? 'PC online' : 'offline';
   const hlaeOk = Boolean(tools?.hlae?.ok);
   const ffmpegOk = Boolean(tools?.ffmpeg?.ok);
   const gpuName = shortGpuName(tools?.gpu?.name);
@@ -35,18 +35,18 @@ export function Footer() {
         <b>Steam</b> · {steamText}
       </span>
       <span className="foot-item">
-        <b>Demos</b> · {formatInt(demos)} no servidor · {formatInt(matches)}{' '}
-        {matches === 1 ? 'partida' : 'partidas'}
+        <b>Demos</b> · {formatInt(demos)} on the server · {formatInt(matches)}{' '}
+        {matches === 1 ? 'match' : 'matches'}
       </span>
       <div className="r">
         <span>
-          Agente <b className={status && !agentOnline ? 'bad' : undefined}>{agentText}</b>
+          Agent <b className={status && !agentOnline ? 'bad' : undefined}>{agentText}</b>
         </span>
         <span>
-          HLAE <b className={status && !hlaeOk ? 'bad' : undefined}>{status ? (hlaeOk ? 'ok' : 'pendente') : '—'}</b>
+          HLAE <b className={status && !hlaeOk ? 'bad' : undefined}>{status ? (hlaeOk ? 'ok' : 'pending') : '—'}</b>
         </span>
         <span>
-          FFmpeg <b className={status && !ffmpegOk ? 'bad' : undefined}>{status ? (ffmpegOk ? 'ok' : 'pendente') : '—'}</b>
+          FFmpeg <b className={status && !ffmpegOk ? 'bad' : undefined}>{status ? (ffmpegOk ? 'ok' : 'pending') : '—'}</b>
         </span>
         <span title={tools?.gpu?.name ?? undefined}>
           GPU <b>{gpuName}</b>

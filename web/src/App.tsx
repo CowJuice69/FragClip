@@ -12,7 +12,7 @@ import { QueuePage } from './pages/QueuePage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const OFFLINE_FALLBACK =
-  'Verifique se o backend do FragClip está rodando em http://127.0.0.1:8765 e tente novamente.';
+  'Check that the FragClip backend is running at http://127.0.0.1:8765 and try again.';
 
 function NotFound() {
   return (
@@ -22,10 +22,10 @@ function NotFound() {
           <div className="feedback-ic">
             <BoltIcon size={26} />
           </div>
-          <h2>Página não encontrada</h2>
-          <p>O endereço que você abriu não existe no FragClip.</p>
+          <h2>Page not found</h2>
+          <p>The address you opened does not exist in FragClip.</p>
           <Link to="/partidas" className="btn primary feedback-btn">
-            Ir para Partidas
+            Go to Matches
           </Link>
         </div>
       </div>
@@ -48,7 +48,7 @@ function Shell() {
               <BoltIcon size={26} />
             </div>
             <Spinner size={20} />
-            <span>Carregando FragClip…</span>
+            <span>Loading FragClip…</span>
           </div>
         ) : bootState === 'error' ? (
           <div className="boot-error">
