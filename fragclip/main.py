@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -202,7 +203,7 @@ async def api_upload_demo(file: UploadFile = File(...)) -> dict[str, Any]:
         if size == 0:
             raise HTTPException(status_code=400, detail="Arquivo vazio.")
         try:
-            result = ingest.ingest_demo_file(tmp_path, filename, source="upload")
+            result = await run_in_threadpool(ingest.ingest_demo_file, tmp_path, filename, source="upload")
         except demo_io.DemoDownloadError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
