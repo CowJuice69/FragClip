@@ -41,7 +41,7 @@ WEAPON_LABELS = {
     "nova": "Nova", "xm1014": "XM1014", "mag7": "MAG-7", "sawedoff": "Sawed-Off",
     "scar20": "SCAR-20", "g3sg1": "G3SG1", "taser": "Zeus", "hegrenade": "HE",
     "molotov": "Molotov", "incgrenade": "Molotov", "flashbang": "Flash", "smokegrenade": "Smoke",
-    "decoy": "Decoy", "knife": "Faca", "knife_t": "Faca",
+    "decoy": "Decoy", "knife": "Knife", "knife_t": "Knife",
 }
 SHORT_LABELS = {
     "ak47": "AK", "m4a1_silencer": "M4A1-S", "m4a1": "M4A4", "usp_silencer": "USP-S",
@@ -56,14 +56,14 @@ def weapon_label(weapon: str | None) -> str:
     if not w:
         return ""
     if w.startswith(KNIFE_PREFIXES):
-        return "Faca"
+        return "Knife"
     return WEAPON_LABELS.get(w, w.upper()[:10])
 
 
 def weapon_short(weapon: str | None) -> str:
     w = (weapon or "").lower()
     if w.startswith(KNIFE_PREFIXES):
-        return "Faca"
+        return "Knife"
     return SHORT_LABELS.get(w, weapon_label(w))
 
 
@@ -203,14 +203,14 @@ def build_title(
     mk_tag = MULTIKILL_LABEL.get(min(5, multikill)) if multikill >= 2 else None
     if multikill >= 2:
         if is_pistol and (weapon in PISTOL_WEAPONS or not weapon):
-            return f"{mk_tag} no pistol"
+            return f"{mk_tag} on pistol"
         if short:
-            return f"{mk_tag} de {short}"
+            return f"{short} {mk_tag}"
         return mk_tag
     if clutch >= 1:
         return f"Clutch 1v{clutch}"
     if short:
-        return f"Kill de {short}"
+        return f"Kill with {short}"
     return "Highlight"
 
 
@@ -234,5 +234,5 @@ def build_reason(
     if is_pistol:
         parts.append("pistol")
     if last_round:
-        parts.append("rodada decisiva")
+        parts.append("decisive round")
     return " · ".join(parts) if parts else "highlight"

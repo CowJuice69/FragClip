@@ -69,21 +69,21 @@ def resolve_render_tools() -> dict[str, Any]:
     ffmpeg = tools.find_ffmpeg()
     missing: list[str] = []
     if not cs2_exe:
-        missing.append("CS2 instalado")
+        missing.append("CS2 installed")
     if not hlae or not (hlae.parent / "x64" / "AfxHookSource2.dll").is_file():
         missing.append("HLAE")
     if not ffmpeg:
         missing.append("FFmpeg")
     if not plugin:
-        missing.append("plugin CS2 (CSDM)")
+        missing.append("CS2 plugin (CSDM)")
     if missing:
         raise RenderError(
-            "Ferramentas pendentes: " + ", ".join(missing) + ". Abra Ajustes e clique em “Instalar ferramentas”."
+            "Missing tools: " + ", ".join(missing) + ". Open Settings and click “Install tools”."
         )
     if not tools.steam_running():
-        raise RenderError("A Steam precisa estar aberta e logada para o CS2 iniciar via HLAE.")
+        raise RenderError("Steam must be running and logged in for CS2 to start via HLAE.")
     if tools.cs2_running():
-        raise RenderError("O CS2 está aberto. Feche o jogo e gere o clipe de novo — o FragClip não encerra a sua partida.")
+        raise RenderError("CS2 is open. Close the game and generate the clip again — FragClip does not end your match.")
     return {
         "cs2_folder": cs2_folder,
         "cs2_exe": cs2_exe,
@@ -360,7 +360,7 @@ def record(
                     )
                 group.assign(proc)
             except OSError as exc:
-                raise RenderError(f"Não foi possível iniciar o HLAE: {exc}") from exc
+                raise RenderError(f"Could not start HLAE: {exc}") from exc
 
             def elapsed() -> float:
                 return time.time() - launch_time
@@ -382,7 +382,7 @@ def record(
                 idx = min(idx, len(budgets) - 1)
                 within = min(1.0, max(0.0, (e - acc) / max(1.0, budgets[idx])))
                 overall = min(0.98, (sum(budgets[:idx]) + within * budgets[idx]) / max(1.0, total_budget - 30.0) * 1.0)
-                msg = f"clipe {idx + 1} de {len(plans)} · {_fmt_mmss(e)} decorridos"
+                msg = f"clip {idx + 1} of {len(plans)} · {_fmt_mmss(e)} elapsed"
                 progress_cb(overall, msg)
 
             report()
@@ -405,8 +405,8 @@ def record(
 
         if timed_out:
             raise RenderError(
-                f"Tempo esgotado ({int(timeout)}s) durante a gravação — o CS2 foi encerrado. "
-                "Verifique se o jogo abriu corretamente e tente novamente."
+                f"Timed out ({int(timeout)}s) while recording — CS2 was closed. "
+                "Check that the game opened correctly and try again."
             )
 
         # crash detection (CS2 writes *_accessviolation.mdmp next to cs2.exe)
@@ -416,17 +416,17 @@ def record(
             dumps = []
         if dumps:
             raise RenderError(
-                "O CS2 travou durante a gravação (provável incompatibilidade do HLAE com a versão atual do jogo). "
-                "Reinstale o HLAE em Ajustes → Ferramentas."
+                "CS2 crashed while recording (likely HLAE incompatibility with the current game version). "
+                "Reinstall HLAE in Settings → Tools."
             )
 
         outputs = _collect_outputs(plans, work_dir)
         missing = [p["name"] for p in plans if p["name"] not in {o["name"] for o in outputs}]
         if missing:
             tail = _log_tail(log_path)
-            hint = "Confirme que a Steam está aberta, que o CS2 abre normalmente e tente novamente."
+            hint = "Make sure Steam is running, CS2 opens normally and try again."
             raise RenderError(
-                "A gravação não gerou vídeo para: " + ", ".join(missing) + ". " + hint
+                "The recording produced no video for: " + ", ".join(missing) + ". " + hint
                 + (f" Log: {tail}" if tail else "")
             )
         return outputs

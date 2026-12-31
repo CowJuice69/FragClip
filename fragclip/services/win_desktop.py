@@ -136,7 +136,7 @@ def _launch_hidden(spec: dict) -> int:
                 _kernel32.CloseHandle(pi.hProcess)
                 proc_handle = None
                 return int(code.value)
-            write_log(f"[launcher] CreateProcessW falhou (erro {ctypes.get_last_error()}); usando desktop normal.")
+            write_log(f"[launcher] CreateProcessW failed (error {ctypes.get_last_error()}); using the normal desktop.")
         # fallback: normal desktop
         result = subprocess.run(cmd, cwd=cwd)
         return int(result.returncode)

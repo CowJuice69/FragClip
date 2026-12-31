@@ -48,12 +48,12 @@ def update_credentials(patch: dict) -> dict:
         if field in patch and patch[field] is not None:
             value = str(patch[field]).strip()
             if field == "steamid" and value and not value.isdigit():
-                raise SteamError("SteamID64 deve conter apenas números (17 dígitos).")
+                raise SteamError("SteamID64 must contain only digits (17 digits).")
             if field == "known_share_code" and value:
                 try:
                     value = normalize_share_code(value)
                 except InvalidShareCode as exc:
-                    raise SteamError(f"Share code inválido: {exc}") from exc
+                    raise SteamError(f"Invalid share code: {exc}") from exc
             changes[field] = value
     # if the cursor is the only known code, changing the known code resets the walk
     if "known_share_code" in changes and changes["known_share_code"] != current.get("known_share_code"):
@@ -70,11 +70,11 @@ def _walk_share_codes(creds: dict[str, str], max_calls: int = 300) -> list[str]:
     known = creds.get("known_share_code") or ""
     cursor = creds.get("cursor") or known
     if not (api_key and steamid and auth_code and known):
-        raise SteamError("Configure a API key, o SteamID64, o Auth Code e um share code inicial em Ajustes.")
+        raise SteamError("Set the API key, SteamID64, Auth Code and a starting share code in Settings.")
     try:
         cursor = normalize_share_code(cursor) if cursor else normalize_share_code(known)
     except InvalidShareCode as exc:
-        raise SteamError(f"Share code inválido: {exc}") from exc
+        raise SteamError(f"Invalid share code: {exc}") from exc
 
     found: list[str] = []
     params = {"key": api_key, "steamid": steamid, "steamidkey": auth_code, "knowncode": cursor}
@@ -85,22 +85,22 @@ def _walk_share_codes(creds: dict[str, str], max_calls: int = 300) -> list[str]:
                 try:
                     resp = http.get(NEXT_CODE_URL, params=params)
                 except httpx.HTTPError as exc:
-                    raise SteamError(f"Falha de rede ao falar com a Steam: {exc}") from exc
+                    raise SteamError(f"Network error talking to Steam: {exc}") from exc
                 if resp.status_code == 202:
                     break
                 if resp.status_code == 412:
                     raise SteamError(
-                        "A Steam recusou o share code inicial (412). Use um share code recente, "
-                        "da sua própria conta, em Ajustes."
+                        "Steam rejected the starting share code (412). Use a recent share code "
+                        "from your own account in Settings."
                     )
                 if resp.status_code == 403:
-                    raise SteamError("Steam recusou as credenciais (403). Verifique a API key e o Auth Code.")
+                    raise SteamError("Steam rejected the credentials (403). Check the API key and Auth Code.")
                 if resp.status_code != 200:
-                    raise SteamError(f"Steam API respondeu {resp.status_code}: {resp.text[:200]}")
+                    raise SteamError(f"Steam API responded {resp.status_code}: {resp.text[:200]}")
                 try:
                     payload = resp.json()
                 except ValueError as exc:
-                    raise SteamError("Resposta inesperada da Steam API.") from exc
+                    raise SteamError("Unexpected response from the Steam API.") from exc
                 next_code = ((payload or {}).get("result") or {}).get("nextcode") or "n/a"
                 if not next_code or next_code == "n/a":
                     break
@@ -124,7 +124,7 @@ def _walk_share_codes(creds: dict[str, str], max_calls: int = 300) -> list[str]:
 def sync_share_codes() -> list[str]:
     creds = config.load_credentials()
     if not config.steam_configured(creds):
-        raise SteamError("Credenciais da Steam incompletas. Preencha API key, SteamID64 e Auth Code em Ajustes.")
+        raise SteamError("Steam credentials are incomplete. Fill in the API key, SteamID64 and Auth Code in Settings.")
     had_cursor = bool(creds.get("cursor"))
     new_codes = _walk_share_codes(creds)
     codes: list[str] = []

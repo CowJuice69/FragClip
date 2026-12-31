@@ -67,14 +67,14 @@ def handle_download(job: Any, ctx: JobContext) -> dict[str, Any]:
     payload = _payload(job)
     row = db.get_match(match_id)
     if row is None:
-        raise RuntimeError("Partida não encontrada.")
+        raise RuntimeError("Match not found.")
     pasted_url = (payload.get("url") or "").strip()
     url = pasted_url or row["demo_url"]
     played_at = row["played_at"]
     if not url:
         if not row["share_code"]:
-            raise RuntimeError("Esta partida não tem share code nem URL de demo.")
-        ctx.update(0.02, "resolving", "Consultando o Game Coordinator…")
+            raise RuntimeError("This match has no share code or demo URL.")
+        ctx.update(0.02, "resolving", "Querying the Game Coordinator…")
         sc = decode_share_code(row["share_code"])
         resolved = valve_gc.resolve_demo_url(sc.match_id, sc.reservation_id, sc.tv_port)
         url = resolved["url"]
@@ -87,17 +87,17 @@ def handle_download(job: Any, ctx: JobContext) -> dict[str, Any]:
             db.update_match(match_id, played_at=played_at)
 
     dest = config.DEMOS_DIR / f"{match_id}.dem"
-    ctx.update(0.05, "downloading", "Baixando demo…")
+    ctx.update(0.05, "downloading", "Downloading demo…")
 
     def on_progress(p: float) -> None:
-        ctx.update(0.05 + 0.80 * p, "downloading", f"Baixando demo… {int(p * 100)}%")
+        ctx.update(0.05 + 0.80 * p, "downloading", f"Downloading demo… {int(p * 100)}%")
 
     try:
         demo_io.download_demo(url, dest, progress_cb=on_progress)
     except demo_io.DemoExpiredError as exc:
         if pasted_url:
             # says nothing about the official link: the automatic download must stay available
-            message = "A URL informada não retornou uma demo. Confira o link ou tente o download automático."
+            message = "The URL you entered did not return a demo. Check the link or try the automatic download."
             db.update_match(match_id, error=message, demo_error=message)
             raise RuntimeError(message) from exc
         db.update_match(match_id, error="expired", demo_error=str(exc))
@@ -106,7 +106,7 @@ def handle_download(job: Any, ctx: JobContext) -> dict[str, Any]:
         db.update_match(match_id, error=str(exc), demo_error=str(exc))
         raise RuntimeError(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
-        message = f"Falha ao baixar a demo: {exc}"
+        message = f"Failed to download the demo: {exc}"
         db.update_match(match_id, error=message)
         raise RuntimeError(message) from exc
 
@@ -114,10 +114,10 @@ def handle_download(job: Any, ctx: JobContext) -> dict[str, Any]:
         match_id, demo_path=str(dest), demo_size=dest.stat().st_size,
         demo_downloaded_at=db.now_iso(), error=None, demo_error=None,
     )
-    ctx.update(0.88, "analyzing", "Analisando a demo…")
+    ctx.update(0.88, "analyzing", "Analyzing the demo…")
     result = analysis.analyze_match(match_id)
     moments = len(result["moments"])
-    ctx.update(0.99, "scoring", f"{moments} momentos encontrados")
+    ctx.update(0.99, "scoring", f"{moments} moments found")
     return {"match_id": match_id, "moments": moments}
 
 
@@ -126,17 +126,17 @@ def handle_analyze(job: Any, ctx: JobContext) -> dict[str, Any]:
     payload = _payload(job)
     row = db.get_match(match_id)
     if row is None:
-        raise RuntimeError("Partida não encontrada.")
+        raise RuntimeError("Match not found.")
     if not row["demo_path"] or not Path(row["demo_path"]).is_file():
-        raise RuntimeError("A demo desta partida não está no disco.")
-    ctx.update(0.1, "parsing", "Lendo eventos da demo…")
+        raise RuntimeError("This match's demo is not on disk.")
+    ctx.update(0.1, "parsing", "Reading demo events…")
     try:
         result = analysis.analyze_match(match_id, steamid=payload.get("steamid"))
     except analysis.AnalysisError as exc:
         db.update_match(match_id, error=str(exc))
         raise RuntimeError(str(exc)) from exc
     moments = len(result["moments"])
-    ctx.update(0.9, "scoring", f"{moments} momentos encontrados")
+    ctx.update(0.9, "scoring", f"{moments} moments found")
     return {"match_id": match_id, "moments": moments}
 
 
@@ -146,23 +146,23 @@ def handle_render(job: Any, ctx: JobContext) -> dict[str, Any]:
     payload = _payload(job)
     row = db.get_match(match_id)
     if row is None:
-        raise RuntimeError("Partida não encontrada.")
+        raise RuntimeError("Match not found.")
     analysis_doc = analysis.analysis_from_row(row)
     if not analysis_doc:
-        raise RuntimeError("A partida ainda não foi analisada.")
+        raise RuntimeError("The match has not been analyzed yet.")
     moment = next((m for m in analysis_doc.get("moments", []) if m.get("id") == moment_id), None)
     if moment is None:
-        raise RuntimeError("Momento não encontrado na análise da partida.")
+        raise RuntimeError("Moment not found in the match analysis.")
     if not row["demo_path"] or not Path(row["demo_path"]).is_file():
-        raise RuntimeError("A demo desta partida não está no disco.")
+        raise RuntimeError("This match's demo is not on disk.")
 
     settings = config.load_settings()
     preset = payload.get("preset") or settings.get("default_preset", "clean")
     resolution = payload.get("resolution") or settings.get("default_resolution", "1080p60")
     if preset not in edl.PRESETS:
-        raise RuntimeError(f"Preset inválido: {preset}")
+        raise RuntimeError(f"Invalid preset: {preset}")
     if resolution not in edl.RESOLUTIONS:
-        raise RuntimeError(f"Resolução inválida: {resolution}")
+        raise RuntimeError(f"Invalid resolution: {resolution}")
     res_cfg = edl.RESOLUTIONS[resolution]
 
     featured_sid = moment.get("featured_steamid") or analysis_doc.get("featured_steamid")
@@ -170,10 +170,10 @@ def handle_render(job: Any, ctx: JobContext) -> dict[str, Any]:
         (p for p in analysis_doc.get("players", []) if p.get("steamid") == featured_sid), None
     )
     if player is None:
-        raise RuntimeError("Jogador em destaque não encontrado na análise.")
+        raise RuntimeError("Featured player not found in the analysis.")
     slot = player.get("slot")
     if slot is None:
-        raise RuntimeError("Não foi possível descobrir o slot do jogador na demo (spec_player).")
+        raise RuntimeError("Could not determine the player slot in the demo (spec_player).")
 
     work_dir = config.WORK_DIR / f"job_{job['id']}"
     if work_dir.exists():
@@ -188,7 +188,7 @@ def handle_render(job: Any, ctx: JobContext) -> dict[str, Any]:
         "featured_steamid": str(featured_sid),
     }
 
-    ctx.update(0.02, "preparing", "Preparando CS2 + HLAE…")
+    ctx.update(0.02, "preparing", "Preparing CS2 + HLAE…")
 
     def on_record(p: float, msg: str) -> None:
         ctx.update(0.05 + 0.70 * p, "recording", msg)
@@ -202,10 +202,10 @@ def handle_render(job: Any, ctx: JobContext) -> dict[str, Any]:
     except render.RenderError as exc:
         raise RuntimeError(str(exc)) from exc
     if not outputs:
-        raise RuntimeError("A gravação não produziu vídeo.")
+        raise RuntimeError("The recording produced no video.")
 
     raw = outputs[0]
-    ctx.update(0.77, "composing", "Aplicando efeitos e título…")
+    ctx.update(0.77, "composing", "Applying effects and title…")
     edl_doc = edl.build_edl(match_id, analysis_doc, [moment_id], preset, resolution, settings)
     clip_edl = edl_doc["clips"][0]
 
@@ -221,7 +221,7 @@ def handle_render(job: Any, ctx: JobContext) -> dict[str, Any]:
         final_path.unlink(missing_ok=True)
         raise RuntimeError(str(exc)) from exc
 
-    ctx.update(0.94, "composing", "Gerando miniatura…")
+    ctx.update(0.94, "composing", "Generating thumbnail…")
     probe_t = min(1.5, max(0.2, float(clip_edl["duration_s"]) / 3.0))
     has_thumb = compose.make_thumbnail(final_path, thumb_path, t=probe_t)
     duration = compose.ffprobe_duration(final_path) or float(clip_edl["duration_s"])
@@ -245,7 +245,7 @@ def handle_render(job: Any, ctx: JobContext) -> dict[str, Any]:
         thumb_path=str(thumb_path) if has_thumb else None,
     )
     shutil.rmtree(work_dir, ignore_errors=True)
-    ctx.update(0.99, "finalizing", "Clipe pronto")
+    ctx.update(0.99, "finalizing", "Clip ready")
     return {"clip_id": clip_id, "match_id": match_id, "moment_id": moment_id}
 
 
@@ -253,12 +253,12 @@ def handle_tools(job: Any, ctx: JobContext) -> dict[str, Any]:
     payload = _payload(job)
     tool = payload.get("tool") or "all"
     if tool not in ("all", "hlae", "ffmpeg", "plugin"):
-        raise RuntimeError(f"Ferramenta inválida: {tool}")
+        raise RuntimeError(f"Invalid tool: {tool}")
 
     def on_progress(p: float) -> None:
-        ctx.update(0.02 + 0.95 * p, "downloading", f"Instalando ferramentas… {int(p * 100)}%")
+        ctx.update(0.02 + 0.95 * p, "downloading", f"Installing tools… {int(p * 100)}%")
 
-    ctx.update(0.02, "downloading", "Baixando ferramentas…")
+    ctx.update(0.02, "downloading", "Downloading tools…")
     try:
         installed = tools.install_missing(tool, on_progress, force=bool(payload.get("force")))
     except tools.ToolError as exc:
@@ -335,7 +335,7 @@ class JobManager:
         handler = HANDLERS.get(row["type"])
         try:
             if handler is None:
-                raise RuntimeError(f"Tipo de job desconhecido: {row['type']}")
+                raise RuntimeError(f"Unknown job type: {row['type']}")
             result = handler(row, ctx) or {}
             db.update_job(
                 job_id, status="done", progress=1.0, phase="done", message="",

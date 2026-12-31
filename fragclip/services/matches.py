@@ -66,4 +66,4 @@ def ensure_valid_share_code(text: str) -> str:
 
 
 def map_name_for(row: Any) -> str:
-    return maps_mod.map_display_name(row["map"]) or "Partida"
+    return maps_mod.map_display_name(row["map"]) or "Match"

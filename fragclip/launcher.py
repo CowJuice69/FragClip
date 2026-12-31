@@ -74,9 +74,9 @@ def _error_dialog(message: str) -> None:
 def _open_running_instance(url: str | None, no_browser: bool) -> int:
     """FragClip is already open: show it instead of starting a second job queue."""
     if url is None or no_browser:
-        _safe_print(f"O FragClip já está aberto{f' em {url}' if url else ''}.")
+        _safe_print(f"FragClip is already open{f' at {url}' if url else ''}.")
         return 1
-    _safe_print(f"O FragClip já está aberto; abrindo {url}")
+    _safe_print(f"FragClip is already open; opening {url}")
     webbrowser.open(url)
     return 0
 
@@ -90,9 +90,9 @@ def main(argv: list[str] | None = None) -> int:
         return win_desktop.main(argv[1:])
 
     parser = argparse.ArgumentParser(prog="fragclip", description="FragClip — CS2 highlights (local)")
-    parser.add_argument("--port", type=int, default=None, help="porta preferida (padrão 8765)")
-    parser.add_argument("--host", default=None, help="endereço de escuta (padrão 127.0.0.1)")
-    parser.add_argument("--no-browser", action="store_true", help="não abrir o navegador automaticamente")
+    parser.add_argument("--port", type=int, default=None, help="preferred port (default 8765)")
+    parser.add_argument("--host", default=None, help="listen address (default 127.0.0.1)")
+    parser.add_argument("--no-browser", action="store_true", help="do not open the browser automatically")
     args = parser.parse_args(argv)
 
     try:
@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
         url = f"http://{display_host}:{port}/"
         if port != preferred:
-            _safe_print(f"A porta {preferred} está em uso; usando {port}.")
+            _safe_print(f"Port {preferred} is in use; using {port}.")
 
         instance.publish_url(url)
 
@@ -127,17 +127,17 @@ def main(argv: list[str] | None = None) -> int:
             threading.Thread(target=_open, name="fragclip-browser", daemon=True).start()
 
         _safe_print("FragClip — CS2 highlights (local)")
-        _safe_print(f"  abra:  {url}")
-        _safe_print(f"  dados: {config.DATA_DIR}")
-        _safe_print("  (feche esta janela ou Ctrl+C para encerrar)")
+        _safe_print(f"  open:  {url}")
+        _safe_print(f"  data:  {config.DATA_DIR}")
+        _safe_print("  (close this window or press Ctrl+C to exit)")
         uvicorn.run(app, host=host, port=port, log_level="info", log_config=None, access_log=False)
         return 0
     except KeyboardInterrupt:
         return 0
     except Exception as exc:  # noqa: BLE001
-        logging.getLogger("fragclip.launcher").exception("Falha ao iniciar o FragClip")
-        _safe_print(f"Falha ao iniciar o FragClip: {exc}")
-        _error_dialog(f"Não foi possível iniciar o FragClip:\n\n{exc}\n\nDetalhes em data\\logs\\app.log")
+        logging.getLogger("fragclip.launcher").exception("Failed to start FragClip")
+        _safe_print(f"Failed to start FragClip: {exc}")
+        _error_dialog(f"Could not start FragClip:\n\n{exc}\n\nDetails in data\\logs\\app.log")
         return 1
 
 

@@ -125,7 +125,7 @@ def analyze_demo(
     """Parse a CS2 .dem and return stats + highlight moments for one featured player."""
     demo_path = Path(demo_path)
     if not demo_path.is_file():
-        raise AnalysisError("Arquivo de demo não encontrado.")
+        raise AnalysisError("Demo file not found.")
     parser = DemoParser(str(demo_path))
 
     try:
@@ -146,7 +146,7 @@ def analyze_demo(
 
     end_rows = sorted(_records(ends_df), key=lambda r: _int(r.get("tick")))
     if not end_rows:
-        raise AnalysisError("Nenhuma rodada encontrada — o arquivo não parece ser uma demo de partida do CS2.")
+        raise AnalysisError("No rounds found — the file does not look like a CS2 match demo.")
 
     rounds: list[dict[str, Any]] = []
     for row in end_rows:
@@ -166,7 +166,7 @@ def analyze_demo(
             "winner": winner,
         })
     if not rounds:
-        raise AnalysisError("Nenhuma rodada válida encontrada na demo.")
+        raise AnalysisError("No valid rounds found in the demo.")
 
     round_starts = [r["start_tick"] for r in rounds]
 
@@ -186,7 +186,7 @@ def analyze_demo(
         try:
             ticks_df = parser.parse_ticks(["steamid", "name", "team_name", "is_alive"], ticks=probe_ticks)
         except Exception as exc:  # noqa: BLE001
-            raise AnalysisError(f"Falha ao ler os jogadores da demo: {exc}") from exc
+            raise AnalysisError(f"Failed to read the demo players: {exc}") from exc
 
     tick_rows = _records(ticks_df)
     rows_by_tick: dict[int, list[dict[str, Any]]] = {}
@@ -256,13 +256,13 @@ def analyze_demo(
         rosters[r["index"]] = roster
 
     if not players:
-        raise AnalysisError("Não foi possível identificar os jogadores da demo.")
+        raise AnalysisError("Could not identify the players in the demo.")
 
     # ---------------- deaths & kills ----------------
     deaths_df = _safe_event(parser, "player_death", player=["team_name"], other=["is_warmup_period"])
     death_rows = sorted(_records(deaths_df), key=lambda r: _int(r.get("tick")))
     if not death_rows:
-        raise AnalysisError("Nenhum evento de morte encontrado — demo inválida ou incompleta.")
+        raise AnalysisError("No death events found — invalid or incomplete demo.")
 
     first_round_tick = rounds[0]["start_tick"]
     kills: list[dict[str, Any]] = []
@@ -318,9 +318,9 @@ def analyze_demo(
     # ---------------- bomb events ----------------
     bomb_events: list[dict[str, Any]] = []
     for ev_name, ev_type, label in (
-        ("bomb_planted", "bomb_planted", "Bomba plantada"),
-        ("bomb_defused", "bomb_defused", "Bomba desarmada"),
-        ("bomb_exploded", "bomb_exploded", "Bomba explodiu"),
+        ("bomb_planted", "bomb_planted", "Bomb planted"),
+        ("bomb_defused", "bomb_defused", "Bomb defused"),
+        ("bomb_exploded", "bomb_exploded", "Bomb exploded"),
     ):
         for row in _records(_safe_event(parser, ev_name)):
             tick = _int(row.get("tick"))
@@ -378,7 +378,7 @@ def analyze_demo(
         p["adr"] = round(p["damage"] / round_count, 1) if round_count else 0.0
         p["hs_pct"] = round(100.0 * p["hs_kills"] / p["kills"], 1) if p["kills"] else 0.0
         p["side"] = {0: "CT", 1: "T"}.get(team_of.get(sid, -1), "")  # starting side
-        p["name"] = p["name"] or f"Jogador {sid[-4:]}"
+        p["name"] = p["name"] or f"Player {sid[-4:]}"
 
     # ---------------- featured player ----------------
     featured = ""
@@ -506,13 +506,13 @@ def analyze_demo(
                     "label": f"kill {i + 1}/{mk}",
                     "weapon": k["weapon"],
                     "headshot": bool(k["headshot"]),
-                    "victim": k["victim_name"] or "inimigo",
+                    "victim": k["victim_name"] or "enemy",
                 })
             for e in bomb_events:
                 if start_tick <= e["tick"] <= end_tick and e["round_index"] == r_idx:
                     events.append({"tick": e["tick"], "type": e["type"], "label": e["label"]})
             if start_tick <= r["end_tick"] <= end_tick:
-                events.append({"tick": r["end_tick"], "type": "round_end", "label": "Fim da rodada"})
+                events.append({"tick": r["end_tick"], "type": "round_end", "label": "End of round"})
             events.sort(key=lambda e: e["tick"])
 
             moments.append({
@@ -633,9 +633,9 @@ def analyze_match(match_id: str, *, steamid: str | None = None) -> dict[str, Any
     """Analyze the demo of a match row and persist metadata + moments."""
     row = db.get_match(match_id)
     if row is None:
-        raise AnalysisError("Partida não encontrada.")
+        raise AnalysisError("Match not found.")
     if not row["demo_path"] or not Path(row["demo_path"]).is_file():
-        raise AnalysisError("A demo desta partida ainda não está disponível no disco.")
+        raise AnalysisError("This match's demo is not available on disk yet.")
     settings = config.load_settings()
     target = (steamid or config.load_credentials().get("steamid") or "").strip() or None
     # an upload may already be configured for another steamid; keep override only when it exists in the demo

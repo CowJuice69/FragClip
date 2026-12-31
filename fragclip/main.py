@@ -27,7 +27,7 @@ async def lifespan(_: FastAPI):
     config.ensure_dirs()
     already_held = instance.held()
     if not instance.acquire():
-        raise RuntimeError("O FragClip já está aberto usando esta pasta de dados.")
+        raise RuntimeError("FragClip is already open using this data folder.")
     try:
         db.init_db()
         render.recover_interrupted_render()
@@ -124,7 +124,7 @@ def api_steam_sync() -> dict[str, Any]:
     if not config.steam_configured(creds):
         raise HTTPException(
             status_code=400,
-            detail="Credenciais da Steam incompletas. Preencha API key, SteamID64 e Auth Code em Ajustes.",
+            detail="Steam credentials are incomplete. Fill in the API key, SteamID64 and Auth Code in Settings.",
         )
     try:
         codes = steam.sync_share_codes()
@@ -175,7 +175,7 @@ def api_matches(
 def api_match_detail(match_id: str) -> dict[str, Any]:
     row = db.get_match(match_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Partida não encontrada.")
+        raise HTTPException(status_code=404, detail="Match not found.")
     return matches.detail_for(row)
 
 
@@ -186,7 +186,7 @@ async def api_upload_demo(file: UploadFile = File(...)) -> dict[str, Any]:
     if not lower.endswith((".dem", ".gz", ".bz2", ".zst", ".zip")):
         raise HTTPException(
             status_code=400,
-            detail="Formato não suportado. Envie .dem, .dem.gz, .dem.bz2, .dem.zst ou .zip.",
+            detail="Unsupported format. Upload .dem, .dem.gz, .dem.bz2, .dem.zst or .zip.",
         )
     config.ensure_dirs()
     tmp_path = config.DEMOS_DIR / f"upload_{uuid.uuid4().hex}.part"
@@ -199,10 +199,10 @@ async def api_upload_demo(file: UploadFile = File(...)) -> dict[str, Any]:
                     break
                 size += len(chunk)
                 if size > MAX_UPLOAD_BYTES:
-                    raise HTTPException(status_code=413, detail="Arquivo muito grande (máx. 600 MB).")
+                    raise HTTPException(status_code=413, detail="File too large (max 600 MB).")
                 fh.write(chunk)
         if size == 0:
-            raise HTTPException(status_code=400, detail="Arquivo vazio.")
+            raise HTTPException(status_code=400, detail="Empty file.")
         try:
             result = await run_in_threadpool(ingest.ingest_demo_file, tmp_path, filename, source="upload")
         except demo_io.DemoDownloadError as exc:
@@ -238,14 +238,14 @@ def api_cs2_import(body: Cs2ImportIn | None = None) -> dict[str, Any]:
 def api_match_analyze(match_id: str, body: AnalyzeIn | None = None) -> dict[str, Any]:
     row = db.get_match(match_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Partida não encontrada.")
+        raise HTTPException(status_code=404, detail="Match not found.")
     if not row["demo_path"] or not Path(row["demo_path"]).is_file():
-        raise HTTPException(status_code=409, detail="A demo desta partida ainda não está no disco.")
+        raise HTTPException(status_code=409, detail="This match's demo is not on disk yet.")
     payload: dict[str, Any] = {}
     if body and body.steamid:
         payload["steamid"] = body.steamid.strip()
     job = jobs.manager.submit(
-        "analyze", f"Analisando {matches.map_name_for(row)}", "Lendo eventos e calculando momentos…",
+        "analyze", f"Analyzing {matches.map_name_for(row)}", "Reading events and computing moments…",
         match_id=match_id, payload=payload,
     )
     return {"job": job}
@@ -255,19 +255,19 @@ def api_match_analyze(match_id: str, body: AnalyzeIn | None = None) -> dict[str,
 def api_match_download(match_id: str, body: DownloadIn | None = None) -> Any:
     row = db.get_match(match_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Partida não encontrada.")
+        raise HTTPException(status_code=404, detail="Match not found.")
     if row["demo_path"] and Path(row["demo_path"]).is_file():
-        return {"job": None, "message": "Demo já está disponível"}
+        return {"job": None, "message": "Demo is already available"}
     url = ((body.url if body else None) or "").strip()
     if url and not url.lower().startswith(("http://", "https://")):
-        raise HTTPException(status_code=400, detail="Informe uma URL http(s) válida para a demo.")
+        raise HTTPException(status_code=400, detail="Enter a valid http(s) URL for the demo.")
     if not url:
         if not row["demo_url"]:
             if not row["share_code"]:
                 return JSONResponse(
                     status_code=422,
                     content={
-                        "detail": "Esta partida não tem share code. Cole uma URL direta do demo ou envie o arquivo .dem.",
+                        "detail": "This match has no share code. Paste a direct demo URL or upload the .dem file.",
                         "needs_url": True,
                     },
                 )
@@ -275,8 +275,8 @@ def api_match_download(match_id: str, body: DownloadIn | None = None) -> Any:
                 return JSONResponse(
                     status_code=422,
                     content={
-                        "detail": "A Steam precisa estar aberta e logada para resolver a demo automaticamente. "
-                                  "Abra a Steam ou cole a URL do demo / envie o arquivo .dem.",
+                        "detail": "Steam must be running and logged in to resolve the demo automatically. "
+                                  "Open Steam or paste the demo URL / upload the .dem file.",
                         "needs_url": True,
                     },
                 )
@@ -284,15 +284,15 @@ def api_match_download(match_id: str, body: DownloadIn | None = None) -> Any:
                 return JSONResponse(
                     status_code=422,
                     content={
-                        "detail": "Feche o Counter-Strike 2 para resolver a demo automaticamente "
-                                  "(o Game Coordinator só aceita uma conexão), ou cole a URL do demo.",
+                        "detail": "Close Counter-Strike 2 to resolve the demo automatically "
+                                  "(the Game Coordinator only accepts one connection), or paste the demo URL.",
                         "needs_url": True,
                     },
                 )
     name = matches.map_name_for(row)
-    subtitle = f"Share code {row['share_code']}" if row["share_code"] else "Demo enviada por URL"
+    subtitle = f"Share code {row['share_code']}" if row["share_code"] else "Demo uploaded by URL"
     job = jobs.manager.submit(
-        "download", f"Baixando demo — {name}", subtitle, match_id=match_id,
+        "download", f"Downloading demo — {name}", subtitle, match_id=match_id,
         payload={"url": url} if url else {},
     )
     return {"job": job}
@@ -302,20 +302,20 @@ def api_match_download(match_id: str, body: DownloadIn | None = None) -> Any:
 def api_match_render(match_id: str, body: RenderIn | None = None) -> Any:
     row = db.get_match(match_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Partida não encontrada.")
+        raise HTTPException(status_code=404, detail="Match not found.")
     analysis_doc = analysis.analysis_from_row(row)
     if not analysis_doc or not analysis_doc.get("moments"):
-        raise HTTPException(status_code=409, detail="Analise a demo antes de gerar highlights.")
+        raise HTTPException(status_code=409, detail="Analyze the demo before generating highlights.")
     if not row["demo_path"] or not Path(row["demo_path"]).is_file():
-        raise HTTPException(status_code=422, detail="A demo desta partida não está no disco.")
+        raise HTTPException(status_code=422, detail="This match's demo is not on disk.")
     body = body or RenderIn()
     settings = config.load_settings()
     preset = body.preset or settings.get("default_preset", "clean")
     resolution = body.resolution or settings.get("default_resolution", "1080p60")
     if preset not in edl.PRESETS:
-        raise HTTPException(status_code=422, detail=f"Preset inválido: {preset}")
+        raise HTTPException(status_code=422, detail=f"Invalid preset: {preset}")
     if resolution not in edl.RESOLUTIONS:
-        raise HTTPException(status_code=422, detail=f"Resolução inválida: {resolution}")
+        raise HTTPException(status_code=422, detail=f"Invalid resolution: {resolution}")
 
     moments = sorted(analysis_doc.get("moments", []), key=lambda m: m.get("rank", 999))
     by_id = {m["id"]: m for m in moments}
@@ -323,18 +323,18 @@ def api_match_render(match_id: str, body: RenderIn | None = None) -> Any:
         selected = []
         for mid in body.moment_ids:
             if mid not in by_id:
-                raise HTTPException(status_code=422, detail=f"Momento desconhecido: {mid}")
+                raise HTTPException(status_code=422, detail=f"Unknown moment: {mid}")
             if by_id[mid] not in selected:
                 selected.append(by_id[mid])
     else:
         selected = moments[: max(1, int(settings.get("top_n", 5)))]
     if not selected:
-        raise HTTPException(status_code=422, detail="Nenhum momento selecionado.")
+        raise HTTPException(status_code=422, detail="No moment selected.")
 
     map_name = matches.map_name_for(row)
     created: list[dict[str, Any]] = []
     for moment in selected:
-        pov = moment.get("featured_name") or row["player_name"] or "jogador"
+        pov = moment.get("featured_name") or row["player_name"] or "player"
         title = f"{map_name} — {moment.get('title') or 'Highlight'}"
         subtitle = f"CS2 + HLAE · POV {pov} · {resolution}"
         job = jobs.manager.submit(
@@ -353,10 +353,10 @@ def api_match_edl(
 ) -> Response:
     row = db.get_match(match_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Partida não encontrada.")
+        raise HTTPException(status_code=404, detail="Match not found.")
     analysis_doc = analysis.analysis_from_row(row)
     if not analysis_doc:
-        raise HTTPException(status_code=404, detail="Partida ainda não analisada.")
+        raise HTTPException(status_code=404, detail="Match not analyzed yet.")
     ids = [m.strip() for m in moment_ids.split(",") if m.strip()] if moment_ids else None
     try:
         doc = edl.build_edl(match_id, analysis_doc, ids, preset, None, config.load_settings())
@@ -442,10 +442,10 @@ def api_library() -> dict[str, Any]:
 def api_library_file(clip_id: str, request: Request) -> Response:
     row = db.get_clip(clip_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Clipe não encontrado.")
+        raise HTTPException(status_code=404, detail="Clip not found.")
     path = Path(row["file_path"])
     if not path.is_file():
-        raise HTTPException(status_code=404, detail="Arquivo do clipe não encontrado no disco.")
+        raise HTTPException(status_code=404, detail="Clip file not found on disk.")
     return _range_response(path, "video/mp4", request.headers.get("range"))
 
 
@@ -453,10 +453,10 @@ def api_library_file(clip_id: str, request: Request) -> Response:
 def api_library_thumb(clip_id: str) -> Response:
     row = db.get_clip(clip_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Clipe não encontrado.")
+        raise HTTPException(status_code=404, detail="Clip not found.")
     path = Path(row["thumb_path"]) if row["thumb_path"] else None
     if path is None or not path.is_file():
-        raise HTTPException(status_code=404, detail="Miniatura não encontrada.")
+        raise HTTPException(status_code=404, detail="Thumbnail not found.")
     return FileResponse(path, media_type="image/jpeg")
 
 
@@ -464,7 +464,7 @@ def api_library_thumb(clip_id: str) -> Response:
 def api_library_delete(clip_id: str) -> Response:
     row = db.get_clip(clip_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Clipe não encontrado.")
+        raise HTTPException(status_code=404, detail="Clip not found.")
     for key in ("file_path", "thumb_path"):
         if row[key]:
             try:
@@ -492,15 +492,15 @@ def api_get_settings() -> dict[str, Any]:
 def api_put_settings(body: SettingsIn) -> dict[str, Any]:
     patch = body.model_dump(exclude_unset=True)
     if "default_preset" in patch and patch["default_preset"] not in edl.PRESETS:
-        raise HTTPException(status_code=422, detail="Preset inválido.")
+        raise HTTPException(status_code=422, detail="Invalid preset.")
     if "default_resolution" in patch and patch["default_resolution"] not in edl.RESOLUTIONS:
-        raise HTTPException(status_code=422, detail="Resolução inválida.")
+        raise HTTPException(status_code=422, detail="Invalid resolution.")
     if "top_n" in patch and patch["top_n"] is not None and not (1 <= int(patch["top_n"]) <= 10):
-        raise HTTPException(status_code=422, detail="top_n deve ficar entre 1 e 10.")
+        raise HTTPException(status_code=422, detail="top_n must be between 1 and 10.")
     if "lead_in_s" in patch and patch["lead_in_s"] is not None and not (1.0 <= float(patch["lead_in_s"]) <= 10.0):
-        raise HTTPException(status_code=422, detail="lead_in_s deve ficar entre 1 e 10.")
+        raise HTTPException(status_code=422, detail="lead_in_s must be between 1 and 10.")
     if "lead_out_s" in patch and patch["lead_out_s"] is not None and not (0.5 <= float(patch["lead_out_s"]) <= 8.0):
-        raise HTTPException(status_code=422, detail="lead_out_s deve ficar entre 0.5 e 8.")
+        raise HTTPException(status_code=422, detail="lead_out_s must be between 0.5 and 8.")
     return config.save_settings(patch)
 
 
@@ -508,21 +508,21 @@ def api_put_settings(body: SettingsIn) -> dict[str, Any]:
 def api_tools_install(body: InstallIn | None = None) -> Any:
     tool = (body.tool if body else "all") or "all"
     if tool not in ("all", "hlae", "ffmpeg", "plugin"):
-        raise HTTPException(status_code=422, detail="Ferramenta inválida.")
+        raise HTTPException(status_code=422, detail="Invalid tool.")
     force = bool(body and body.force)
     if not force:
         st = tools.tools_status()
         if tool == "all" and st["hlae"]["ok"] and st["ffmpeg"]["ok"] and st["plugin"]["ok"]:
-            raise HTTPException(status_code=400, detail="As ferramentas já estão instaladas.")
+            raise HTTPException(status_code=400, detail="The tools are already installed.")
         if tool == "hlae" and st["hlae"]["ok"]:
-            raise HTTPException(status_code=400, detail="O HLAE já está instalado.")
+            raise HTTPException(status_code=400, detail="HLAE is already installed.")
         if tool == "ffmpeg" and st["ffmpeg"]["ok"]:
-            raise HTTPException(status_code=400, detail="O FFmpeg já está instalado.")
+            raise HTTPException(status_code=400, detail="FFmpeg is already installed.")
         if tool == "plugin" and st["plugin"]["ok"]:
-            raise HTTPException(status_code=400, detail="O plugin CS2 já está instalado.")
-    name = {"all": "ferramentas", "hlae": "HLAE", "ffmpeg": "FFmpeg", "plugin": "plugin CS2"}[tool]
-    label = f"{'Reinstalando' if force else 'Instalando'} {name}"
-    job = jobs.manager.submit("tools_install", label, "Download e extração para data/tools", payload={"tool": tool, "force": force})
+            raise HTTPException(status_code=400, detail="The CS2 plugin is already installed.")
+    name = {"all": "tools", "hlae": "HLAE", "ffmpeg": "FFmpeg", "plugin": "CS2 plugin"}[tool]
+    label = f"{'Reinstalling' if force else 'Installing'} {name}"
+    job = jobs.manager.submit("tools_install", label, "Downloading and extracting to data/tools", payload={"tool": tool, "force": force})
     return JSONResponse(status_code=202, content={"job": job})
 
 
@@ -541,30 +541,30 @@ _maps_dir = config.WEB_MAPS_DIST if config.WEB_MAPS_DIST.is_dir() else config.WE
 if _maps_dir.is_dir():
     app.mount("/maps", StaticFiles(directory=str(_maps_dir)), name="maps")
 
-_NO_BUILD_HTML = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>FragClip</title>
+_NO_BUILD_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>FragClip</title>
 <style>body{background:#0b0e13;color:#e9eef6;font:15px 'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
 main{max-width:560px;padding:32px;background:#12161d;border:1px solid rgba(255,255,255,.08);border-radius:16px}
 code{background:#1b2130;padding:2px 6px;border-radius:5px}a{color:#ffb35c}</style></head><body><main>
-<h1>FragClip</h1><p>O frontend ainda não foi compilado. Rode <code>npm install</code> e <code>npm run build</code> em <code>web/</code>
-(ou use o Vite em <code>http://localhost:5173</code> durante o desenvolvimento).</p>
-<p>A API está no ar em <a href="/api/status">/api/status</a>.</p></main></body></html>"""
+<h1>FragClip</h1><p>The frontend has not been built yet. Run <code>npm install</code> and <code>npm run build</code> in <code>web/</code>
+(or use Vite at <code>http://localhost:5173</code> during development).</p>
+<p>The API is live at <a href="/api/status">/api/status</a>.</p></main></body></html>"""
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa(full_path: str) -> Response:
     if full_path.startswith("api/") or full_path == "api":
-        raise HTTPException(status_code=404, detail="Endpoint não encontrado.")
+        raise HTTPException(status_code=404, detail="Endpoint not found.")
     index = config.WEB_DIST / "index.html"
     if not index.is_file():
         return HTMLResponse(_NO_BUILD_HTML, status_code=200)
     # "\\\\server\\share" or "C:" would make Windows leave web/dist (and contact the server) in resolve()
     if full_path.startswith("/") or any(ch in full_path for ch in "\\:\0"):
-        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+        raise HTTPException(status_code=404, detail="File not found.")
     candidate = (config.WEB_DIST / full_path).resolve()
     try:
         candidate.relative_to(config.WEB_DIST.resolve())
     except ValueError:
-        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+        raise HTTPException(status_code=404, detail="File not found.")
     if full_path and candidate.is_file():
         return FileResponse(candidate)
     return FileResponse(index)

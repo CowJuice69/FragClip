@@ -78,9 +78,9 @@ def check_zip(zip_path: Path) -> None:
         with zipfile.ZipFile(zip_path) as zf:
             bad = zf.testzip()
     except zipfile.BadZipFile as exc:
-        raise ToolError(f"Download corrompido: {zip_path.name}. Tente novamente.") from exc
+        raise ToolError(f"Corrupted download: {zip_path.name}. Try again.") from exc
     if bad:
-        raise ToolError(f"Download corrompido: {zip_path.name}. Tente novamente.")
+        raise ToolError(f"Corrupted download: {zip_path.name}. Try again.")
 
 
 def extract_zip(zip_path: Path, dest_dir: Path) -> None:
@@ -240,7 +240,7 @@ def install_hlae(progress: ProgressCb = None) -> Path:
         resp.raise_for_status()
         release = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise ToolError(f"Não foi possível consultar os releases do HLAE: {exc}") from exc
+        raise ToolError(f"Could not query the HLAE releases: {exc}") from exc
     asset_url = None
     for asset in release.get("assets", []):
         name = str(asset.get("name", "")).lower()
@@ -248,7 +248,7 @@ def install_hlae(progress: ProgressCb = None) -> Path:
             asset_url = asset.get("browser_download_url")
             break
     if not asset_url:
-        raise ToolError("Nenhum zip de release do HLAE encontrado no GitHub.")
+        raise ToolError("No HLAE release zip found on GitHub.")
     zip_path = config.TOOLS_DIR / "hlae.zip"
     http_download(asset_url, zip_path, lambda p: progress(0.1 + 0.8 * p) if progress else None)
     if progress:
@@ -263,7 +263,7 @@ def install_hlae(progress: ProgressCb = None) -> Path:
     if not exe:
         candidates = list(target.glob("**/HLAE.exe")) + list(target.glob("**/hlae.exe"))
         if not candidates:
-            raise ToolError("HLAE.exe não encontrado após extrair o zip.")
+            raise ToolError("HLAE.exe not found after extracting the zip.")
         exe = candidates[0]
     (exe.parent / "install-info.json").write_text(
         json.dumps({"tag": release.get("tag_name"), "published_at": release.get("published_at")}),
@@ -332,7 +332,7 @@ def install_ffmpeg(progress: ProgressCb = None) -> Path:
         zip_path.unlink(missing_ok=True)
         found = list(target.glob("**/bin/ffmpeg.exe"))
         if not found:
-            last_error = "ffmpeg.exe não encontrado no zip"
+            last_error = "ffmpeg.exe not found in the zip"
             continue
         src_bin = found[0].parent
         dest_bin = target / "bin"
@@ -351,8 +351,8 @@ def install_ffmpeg(progress: ProgressCb = None) -> Path:
         exe = find_ffmpeg()
         if exe:
             return exe
-        last_error = "ffmpeg.exe não encontrado após extrair"
-    raise ToolError(f"Falha ao baixar o FFmpeg: {last_error}")
+        last_error = "ffmpeg.exe not found after extracting"
+    raise ToolError(f"Failed to download FFmpeg: {last_error}")
 
 
 # --------------------------------------------------------------------------- #
@@ -396,7 +396,7 @@ def install_plugin(progress: ProgressCb = None) -> Path:
             resp.raise_for_status()
             data = resp.content
         except httpx.HTTPError as exc:
-            raise ToolError(f"Falha ao baixar o plugin CS2 (CSDM): {exc}") from exc
+            raise ToolError(f"Failed to download the CS2 plugin (CSDM): {exc}") from exc
     target.write_bytes(data)
     (plugin_dir() / "NOTICE.txt").write_text(
         "server.dll — CS2 server plugin from CS Demo Manager (https://github.com/akiver/cs-demo-manager),\n"
@@ -438,7 +438,7 @@ def install_boiler(progress: ProgressCb = None) -> Path:
         zip_path.unlink(missing_ok=True)
         exe = next(iter(tmp_dir.glob("**/boiler-writter.exe")), None)
         if not exe:
-            raise ToolError("boiler-writter.exe não encontrado no zip.")
+            raise ToolError("boiler-writter.exe not found in the zip.")
         target = boiler_dir()
         target.mkdir(parents=True, exist_ok=True)
         for item in exe.parent.iterdir():
@@ -448,7 +448,7 @@ def install_boiler(progress: ProgressCb = None) -> Path:
         progress(1.0)
     found = find_boiler()
     if not found:
-        raise ToolError("Falha ao instalar o boiler-writter.")
+        raise ToolError("Failed to install boiler-writter.")
     return found
 
 

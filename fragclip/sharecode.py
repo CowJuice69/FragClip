@@ -34,14 +34,14 @@ class MatchShareCode:
 def normalize_share_code(text: str) -> str:
     """Extract and normalize a share code from raw text (accepts full URLs too)."""
     if not text:
-        raise InvalidShareCode("Share code vazio")
+        raise InvalidShareCode("Empty share code")
     raw = text.strip()
     match = _SHARE_RE.search(raw)
     if not match:
-        raise InvalidShareCode("Share code inválido (esperado CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)")
+        raise InvalidShareCode("Invalid share code (expected CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)")
     chars = match.group(1).replace("-", "")
     if len(chars) != _CHAR_COUNT:
-        raise InvalidShareCode("Share code inválido (tamanho incorreto)")
+        raise InvalidShareCode("Invalid share code (wrong length)")
     return f"CSGO-{chars[0:5]}-{chars[5:10]}-{chars[10:15]}-{chars[15:20]}-{chars[20:25]}"
 
 
@@ -50,7 +50,7 @@ def _chars_to_bytes(chars: str) -> bytes:
     for ch in reversed(chars):
         idx = DICTIONARY.find(ch)
         if idx < 0:
-            raise InvalidShareCode(f"Caractere inválido no share code: {ch!r}")
+            raise InvalidShareCode(f"Invalid character in share code: {ch!r}")
         big = big * _BASE + idx
     return big.to_bytes(_BYTE_LEN, "big")
 

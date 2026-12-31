@@ -16,7 +16,7 @@ import zstandard
 ProgressCb = Callable[[float], None] | None
 
 MAX_DEMO_BYTES = 2 * 1024 ** 3  # long matches are ~650 MB; anything far above is not a demo
-CORRUPT_MESSAGE = "O arquivo da demo está corrompido ou incompleto. Baixe a demo novamente."
+CORRUPT_MESSAGE = "The demo file is corrupted or incomplete. Download the demo again."
 
 
 class DemoDownloadError(RuntimeError):
@@ -37,7 +37,7 @@ def _copy_limited(fin: BinaryIO, fout: BinaryIO) -> int:
     while chunk := fin.read(1 << 20):
         total += len(chunk)
         if total > MAX_DEMO_BYTES:
-            raise DemoDownloadError(f"A demo passa do limite de {MAX_DEMO_BYTES / (1 << 30):.0f} GB.")
+            raise DemoDownloadError(f"The demo exceeds the {MAX_DEMO_BYTES / (1 << 30):.0f} GB limit.")
         fout.write(chunk)
     return total
 
@@ -58,7 +58,7 @@ def _stream_decompress(src: Path, dst: Path) -> bool:
                 written = _copy_limited(fin, fout)
             # zstandard does not complain about truncated files
             if expected != zstandard.CONTENTSIZE_UNKNOWN and written < expected:
-                raise EOFError("zstd truncado")
+                raise EOFError("truncated zstd")
         elif magic.startswith(b"\x1f\x8b"):
             with gzip.open(src, "rb") as fin, open(tmp, "wb") as fout:
                 _copy_limited(fin, fout)
@@ -66,7 +66,7 @@ def _stream_decompress(src: Path, dst: Path) -> bool:
             with zipfile.ZipFile(src) as zf:
                 member = next((m for m in zf.infolist() if m.filename.lower().endswith(".dem")), None)
                 if not member:
-                    raise DemoDownloadError("O arquivo .zip enviado não contém um .dem.")
+                    raise DemoDownloadError("The uploaded .zip file does not contain a .dem.")
                 with zf.open(member) as fin, open(tmp, "wb") as fout:
                     _copy_limited(fin, fout)
         else:
@@ -105,7 +105,7 @@ def install_demo_file(src: Path, dest: Path) -> None:
             if dest.exists():
                 dest.unlink()
             raise DemoDownloadError(
-                "O arquivo não parece ser uma demo do CS2 (.dem). Formatos suportados: .dem, .dem.gz, .dem.bz2, .dem.zst, .zip."
+                "The file does not look like a CS2 demo (.dem). Supported formats: .dem, .dem.gz, .dem.bz2, .dem.zst, .zip."
             )
     finally:
         tmp.unlink(missing_ok=True)
@@ -120,12 +120,12 @@ def download_demo(url: str, dest: Path, progress_cb: ProgressCb = None) -> None:
         with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(connect=25.0, read=180.0, write=30.0, pool=25.0)) as http:
             with http.stream("GET", url, headers=headers) as resp:
                 if resp.status_code in (404, 410):
-                    raise DemoExpiredError("O link da demo expirou (a Valve mantém demos por cerca de 1 mês).")
+                    raise DemoExpiredError("The demo link has expired (Valve keeps demos for about 1 month).")
                 if resp.status_code != 200:
-                    raise DemoDownloadError(f"O servidor de demos respondeu HTTP {resp.status_code}.")
+                    raise DemoDownloadError(f"The demo server returned HTTP {resp.status_code}.")
                 ctype = (resp.headers.get("content-type") or "").lower()
                 if "text/html" in ctype or "application/json" in ctype:
-                    raise DemoExpiredError("O link da demo não retornou um arquivo de demo (expirado?).")
+                    raise DemoExpiredError("The demo link did not return a demo file (expired?).")
                 total = int(resp.headers.get("content-length") or 0)
                 done = 0
                 with open(raw, "wb") as fh:
@@ -133,11 +133,11 @@ def download_demo(url: str, dest: Path, progress_cb: ProgressCb = None) -> None:
                         fh.write(chunk)
                         done += len(chunk)
                         if done > MAX_DEMO_BYTES:
-                            raise DemoDownloadError("O arquivo da URL é grande demais para ser uma demo.")
+                            raise DemoDownloadError("The file at this URL is too large to be a demo.")
                         if progress_cb and total:
                             progress_cb(min(1.0, done / total))
         if raw.stat().st_size < 4096:
-            raise DemoDownloadError("A demo baixada está vazia ou incompleta.")
+            raise DemoDownloadError("The downloaded demo is empty or incomplete.")
         install_demo_file(raw, dest)
     finally:
         raw.unlink(missing_ok=True)

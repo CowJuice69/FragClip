@@ -50,7 +50,7 @@ class LocalOnlyMiddleware:
             )
             if blocked:
                 response = JSONResponse(
-                    {"detail": "Requisição bloqueada: o FragClip só aceita acesso pela própria interface local."},
+                    {"detail": "Blocked request: FragClip only accepts access through its own local UI."},
                     status_code=403,
                 )
                 await response(scope, receive, send)

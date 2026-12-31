@@ -52,7 +52,7 @@ def ingest_demo_file(src: Path, filename: str, *, source: str = "upload") -> dic
             demo_path=str(dest), demo_size=dest.stat().st_size,
             demo_downloaded_at=db.now_iso(), error=None,
         )
-    label = "Analisando demo enviada" if source == "upload" else "Analisando demo do CS2"
+    label = "Analyzing uploaded demo" if source == "upload" else "Analyzing CS2 demo"
     job = jobs.manager.submit("analyze", label, filename[:120], match_id=match_id, payload={})
     return {"match": row, "job": job, "created": True}
 
@@ -105,8 +105,8 @@ def import_cs2_replays(names: list[str] | None = None, *, limit: int = 25) -> di
     folder = cs2_replays_dir()
     if folder is None or not folder.is_dir():
         raise FileNotFoundError(
-            "A pasta de replays do CS2 não foi encontrada. Baixe a demo pelo jogo "
-            "(Watch → Your Matches → Download) ou envie o arquivo .dem manualmente."
+            "The CS2 replays folder was not found. Download the demo in-game "
+            "(Watch → Your Matches → Download) or upload the .dem file manually."
         )
     entries: list[Path] = []
     for path in folder.iterdir():

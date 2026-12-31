@@ -385,7 +385,7 @@ def recover_jobs() -> list[int]:
     try:
         conn.execute(
             "UPDATE jobs SET status='error', error=?, finished_at=? WHERE status='running'",
-            ("Interrompido: o servidor foi reiniciado durante o job.", now_iso()),
+            ("Interrupted: the server restarted during the job.", now_iso()),
         )
         conn.commit()
         rows = conn.execute("SELECT id FROM jobs WHERE status='queued' ORDER BY id ASC").fetchall()

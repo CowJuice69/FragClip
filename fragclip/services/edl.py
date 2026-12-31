@@ -14,7 +14,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     "clean": {
         "id": "clean",
         "name": "Clean",
-        "description": "Clipe cru com fade suave e título discreto. Ideal para compartilhar o momento sem distração.",
+        "description": "Raw clip with a soft fade and a discreet title. Great for sharing the moment without distractions.",
         "kill_flash": False,
         "flash_strength": 0.0,
         "flash_duration_s": 0.12,
@@ -28,7 +28,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     "flash": {
         "id": "flash",
         "name": "Flash",
-        "description": "Clean + flash branco rápido em cada kill do jogador em destaque.",
+        "description": "Clean + a quick white flash on every kill by the featured player.",
         "kill_flash": True,
         "flash_strength": 0.42,
         "flash_duration_s": 0.13,
@@ -42,7 +42,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     "hype": {
         "id": "hype",
         "name": "Hype",
-        "description": "Flash mais forte, vinheta escura nas bordas e título em destaque — energia de montagem.",
+        "description": "Stronger flash, dark vignette on the edges and a bold title — montage energy.",
         "kill_flash": True,
         "flash_strength": 0.55,
         "flash_duration_s": 0.16,
@@ -82,7 +82,7 @@ def select_moments(analysis: dict[str, Any], moment_ids: list[str] | None, top_n
     selected: list[dict[str, Any]] = []
     for mid in moment_ids:
         if mid not in by_id:
-            raise ValueError(f"Momento desconhecido: {mid}")
+            raise ValueError(f"Unknown moment: {mid}")
         if by_id[mid] not in selected:
             selected.append(by_id[mid])
     return selected
@@ -101,17 +101,17 @@ def build_edl(
     preset_id = preset or settings.get("default_preset", "clean")
     res_id = resolution or settings.get("default_resolution", "1080p60")
     if preset_id not in PRESETS:
-        raise ValueError(f"Preset inválido: {preset_id}")
+        raise ValueError(f"Invalid preset: {preset_id}")
     if res_id not in RESOLUTIONS:
-        raise ValueError(f"Resolução inválida: {res_id}")
+        raise ValueError(f"Invalid resolution: {res_id}")
     preset_cfg = PRESETS[preset_id]
     res_cfg = RESOLUTIONS[res_id]
     tickrate = float((analysis.get("meta") or {}).get("tickrate") or 64.0)
     map_key = analysis.get("map")
     from .. import maps as maps_mod
 
-    map_name = maps_mod.map_display_name(map_key) or "Mapa"
-    featured_name = analysis.get("featured_name") or "Jogador"
+    map_name = maps_mod.map_display_name(map_key) or "Map"
+    featured_name = analysis.get("featured_name") or "Player"
     featured_steamid = analysis.get("featured_steamid")
 
     moments = select_moments(analysis, moment_ids, int(settings.get("top_n", 5)))

@@ -127,7 +127,7 @@ def _run_ffmpeg(args: list[str], timeout: float = 900.0) -> tuple[bool, str]:
             encoding="utf-8", errors="replace",
         )
     except subprocess.TimeoutExpired:
-        return False, "ffmpeg excedeu o tempo limite"
+        return False, "ffmpeg timed out"
     except OSError as exc:
         return False, str(exc)
     if proc.returncode != 0:
@@ -262,12 +262,12 @@ def compose_clip(
     """Compose the final clip. Raises ComposeError when FFmpeg fails."""
     ffmpeg = tools.find_ffmpeg()
     if not ffmpeg:
-        raise ComposeError("FFmpeg não está instalado. Instale em Ajustes → Ferramentas.")
+        raise ComposeError("FFmpeg is not installed. Install it in Settings → Tools.")
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     raw_video = Path(raw_video)
     if not raw_video.is_file():
-        raise ComposeError("Clipe bruto não encontrado para composição.")
+        raise ComposeError("Raw clip not found for composition.")
 
     assets_dir = config.WORK_DIR / "compose_tmp"
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -302,7 +302,7 @@ def compose_clip(
             ok, err = _run_ffmpeg(args)
             if not (ok and out_path.is_file() and out_path.stat().st_size > 1024):
                 errors.append("simple: " + err)
-                raise ComposeError("FFmpeg falhou ao compor o clipe. " + " / ".join(errors))
+                raise ComposeError("FFmpeg failed to compose the clip. " + " / ".join(errors))
     finally:
         if title_png is not None:
             title_png.unlink(missing_ok=True)

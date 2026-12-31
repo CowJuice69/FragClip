@@ -21,14 +21,14 @@ TIMEOUT_S = 30.0
 URL_RE = re.compile(rb"https?://[A-Za-z0-9._\-/:%?=&]+?\.dem\.(?:bz2|zst|gz)")
 
 EXIT_MESSAGES = {
-    2: "boiler-writter: argumentos inválidos.",
-    3: "Erro ao falar com o Steam Game Coordinator. Verifique se a Steam está logada e tente de novo.",
-    4: "Você já está conectado ao Game Coordinator (feche o CS2 em qualquer PC e tente novamente).",
-    5: "A Steam precisa ser reiniciada para continuar.",
-    6: "A Steam não está aberta ou não está logada.",
-    7: "A conta da Steam não está conectada (modo offline?).",
-    8: "Nenhuma partida encontrada no Game Coordinator para esta conta.",
-    9: "Falha ao escrever o arquivo temporário do boiler-writter.",
+    2: "boiler-writter: invalid arguments.",
+    3: "Failed to talk to the Steam Game Coordinator. Check that Steam is logged in and try again.",
+    4: "You are already connected to the Game Coordinator (close CS2 on any PC and try again).",
+    5: "Steam needs to be restarted to continue.",
+    6: "Steam is not running or not logged in.",
+    7: "The Steam account is not connected (offline mode?).",
+    8: "No matches found in the Game Coordinator for this account.",
+    9: "Failed to write the boiler-writter temporary file.",
 }
 
 
@@ -52,7 +52,7 @@ def _read_varint(buf: bytes, i: int) -> tuple[int, int]:
         shift += 7
         if shift > 70:
             break
-    raise ValueError("varint truncado")
+    raise ValueError("truncated varint")
 
 
 def _iter_fields(buf: bytes):
@@ -75,7 +75,7 @@ def _iter_fields(buf: bytes):
             yield field, wire, buf[i:i + 4]
             i += 4
         else:
-            raise ValueError(f"wire type inesperado: {wire}")
+            raise ValueError(f"unexpected wire type: {wire}")
 
 
 def parse_match_list(data: bytes, target_match_id: int | None = None) -> dict:
@@ -142,35 +142,35 @@ def _run_boiler(args: list[str]) -> tuple[int, str]:
         try:
             exe = tools.install_boiler()
         except (ToolError, OSError) as exc:
-            raise GcError(f"Não foi possível baixar o boiler-writter: {exc}") from exc
+            raise GcError(f"Could not download boiler-writter: {exc}") from exc
     try:
         proc = subprocess.run(
             [str(exe), *args], cwd=str(exe.parent), capture_output=True, text=True,
             timeout=TIMEOUT_S, creationflags=tools.NO_WINDOW, encoding="utf-8", errors="replace",
         )
     except subprocess.TimeoutExpired as exc:
-        raise GcError("O Game Coordinator não respondeu a tempo. Tente novamente.") from exc
+        raise GcError("The Game Coordinator did not respond in time. Try again.") from exc
     except OSError as exc:
-        raise GcError(f"Falha ao executar o boiler-writter: {exc}") from exc
+        raise GcError(f"Failed to run boiler-writter: {exc}") from exc
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
 def resolve_demo_url(match_id: int, reservation_id: int, tv_port: int) -> dict:
     """Ask the Game Coordinator for the match info; returns {url, matchtime}."""
     if not tools.steam_running():
-        raise GcError("A Steam precisa estar aberta e logada para resolver o link da demo.")
+        raise GcError("Steam must be running and logged in to resolve the demo link.")
     if tools.cs2_running():
-        raise GcError("Feche o Counter-Strike 2 antes de resolver a demo (o Game Coordinator só aceita uma conexão).")
+        raise GcError("Close Counter-Strike 2 before resolving the demo (the Game Coordinator only accepts one connection).")
 
     with tempfile.TemporaryDirectory(dir=str(config.TOOLS_DIR)) as tmp:
         out_file = Path(tmp) / "match.info"
         code, output = _run_boiler([str(out_file), str(int(match_id)), str(int(reservation_id)), str(int(tv_port))])
         if code != 0:
-            msg = EXIT_MESSAGES.get(code, f"boiler-writter terminou com código {code}.")
+            msg = EXIT_MESSAGES.get(code, f"boiler-writter exited with code {code}.")
             tail = output.strip().splitlines()[-1] if output.strip() else ""
             raise GcError(f"{msg}" + (f" ({tail[:160]})" if tail and code not in EXIT_MESSAGES else ""))
         if not out_file.is_file() or out_file.stat().st_size == 0:
-            raise GcError("O Game Coordinator não retornou dados da partida (arquivo vazio).")
+            raise GcError("The Game Coordinator returned no match data (empty file).")
         data = out_file.read_bytes()
 
     url: str | None = None
@@ -184,7 +184,7 @@ def resolve_demo_url(match_id: int, reservation_id: int, tv_port: int) -> dict:
     if not url:
         url = _fallback_url(data)
     if not url:
-        raise GcError("Não foi encontrado link de demo na resposta do Game Coordinator (demo pode ter expirado).")
+        raise GcError("No demo link was found in the Game Coordinator response (the demo may have expired).")
     return {"url": url, "matchtime": matchtime}
 
 
@@ -194,7 +194,7 @@ def recent_matches_from_gc() -> list[dict]:
         out_file = Path(tmp) / "recent.info"
         code, output = _run_boiler([str(out_file)])
         if code != 0:
-            raise GcError(EXIT_MESSAGES.get(code, f"boiler-writter terminou com código {code}."))
+            raise GcError(EXIT_MESSAGES.get(code, f"boiler-writter exited with code {code}."))
         if not out_file.is_file():
             return []
         data = out_file.read_bytes()
