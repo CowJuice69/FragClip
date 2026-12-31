@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
         config.ensure_dirs()
         _setup_logging(config)
-        host = args.host or config.HOST
+        host = config.HOST = args.host or config.HOST
         preferred = args.port or config.PORT
         port = pick_port(host, preferred)
         display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host

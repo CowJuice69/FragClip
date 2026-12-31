@@ -2,6 +2,7 @@
 
 Backend: FastAPI on `http://127.0.0.1:8765`. Frontend (Vite dev server) proxies `/api`, `/maps` and `/files` to it.
 All JSON, UTF-8. Errors use `{"detail": "<mensagem em português>"}` with a non-2xx status.
+Requests are answered with `403` when `Host` is a foreign domain name, or when a write (`POST`/`PUT`/`DELETE`) carries an `Origin` other than the app itself (or the Vite dev server when running from source).
 The UI language is **pt-BR**.
 
 ## Static assets

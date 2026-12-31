@@ -4,6 +4,8 @@ from fragclip.main import app
 from fragclip.services import steam, tools
 from fragclip.sharecode import encode_share_code
 
+BASE_URL = "http://127.0.0.1:8765"
+
 
 def test_api_flow(tmp_path, monkeypatch):
     # never hit the real Steam Web API / tasklist from unit tests
@@ -12,7 +14,7 @@ def test_api_flow(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "cs2_running", lambda: False)
     monkeypatch.setattr(tools, "gpu_name", lambda: "Test GPU")
 
-    with TestClient(app) as c:
+    with TestClient(app, base_url=BASE_URL) as c:
         # health & status
         assert c.get("/api/health").json()["ok"] is True
         st = c.get("/api/status").json()
@@ -108,7 +110,7 @@ def test_cs2_replays_and_import(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest, "cs2_replays_dir", lambda: replays)
     monkeypatch.setattr(ingest.jobs.manager, "submit", fake_submit)
 
-    with TestClient(app) as c:
+    with TestClient(app, base_url=BASE_URL) as c:
         r = c.get("/api/cs2/replays")
         assert r.status_code == 200
         data = r.json()
@@ -134,14 +136,14 @@ def test_cs2_replays_and_import(tmp_path, monkeypatch):
 
     # folder missing -> 404 for import, dir_exists false for listing
     monkeypatch.setattr(ingest, "cs2_replays_dir", lambda: tmp_path / "does-not-exist")
-    with TestClient(app) as c:
+    with TestClient(app, base_url=BASE_URL) as c:
         assert c.get("/api/cs2/replays").json()["dir_exists"] is False
         r = c.post("/api/cs2/import", json={})
         assert r.status_code == 404
 
 
 def test_spa_fallback_and_maps(monkeypatch):
-    with TestClient(app) as c:
+    with TestClient(app, base_url=BASE_URL) as c:
         r = c.get("/partidas")
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]

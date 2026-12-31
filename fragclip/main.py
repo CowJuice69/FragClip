@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db, maps
+from . import config, db, maps, security
 from .services import analysis, demo_io, edl, ingest, jobs, matches, steam, tools
 from .sharecode import InvalidShareCode, decode_share_code
 
@@ -33,6 +33,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="FragClip", version=config.VERSION, lifespan=lifespan)
+app.add_middleware(security.LocalOnlyMiddleware)
 
 
 # --------------------------------------------------------------------------- #
@@ -550,6 +551,9 @@ def spa(full_path: str) -> Response:
     index = config.WEB_DIST / "index.html"
     if not index.is_file():
         return HTMLResponse(_NO_BUILD_HTML, status_code=200)
+    # "\\\\server\\share" or "C:" would make Windows leave web/dist (and contact the server) in resolve()
+    if full_path.startswith("/") or any(ch in full_path for ch in "\\:\0"):
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
     candidate = (config.WEB_DIST / full_path).resolve()
     try:
         candidate.relative_to(config.WEB_DIST.resolve())
