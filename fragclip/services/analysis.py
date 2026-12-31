@@ -195,18 +195,29 @@ def analyze_demo(
 
     players: dict[str, dict[str, Any]] = {}
 
-    def touch_player(sid: str, name: str, slot: int | None = None, side: str = "") -> None:
+    def touch_player(sid: str, name: str, slot: int | None = None) -> None:
         if not sid:
             return
-        p = players.setdefault(sid, {"steamid": sid, "name": "", "slot": None, "sides": []})
+        p = players.setdefault(sid, {"steamid": sid, "name": "", "slot": None})
         if name and (not p["name"] or name != sid):
             p["name"] = name
         if slot is not None and p["slot"] is None:
             p["slot"] = slot
-        if side:
-            p["sides"].append(side)
 
     rosters: dict[int, dict[str, str]] = {}
+    # teams keep their identity when they swap sides: team 0 is the one that started as CT
+    team_of: dict[str, int] = {}
+    ct_team: dict[int, int] = {}  # round number -> team playing CT
+
+    def join_team(sid: str, side: str, r_no: int) -> None:
+        if sid and side:
+            team_of.setdefault(sid, ct_team[r_no] if side == "CT" else 1 - ct_team[r_no])
+
+    def team_side(sid: str, r_no: int) -> str:
+        if sid not in team_of:
+            return ""
+        return "CT" if team_of[sid] == ct_team[r_no] else "T"
+
     probe_sorted = sorted(set(probe_ticks))
     for r in rounds:
         roster: dict[str, str] = {}
@@ -230,9 +241,16 @@ def analyze_demo(
                     slot = int(user_id) + 1
             except (TypeError, ValueError):
                 slot = None
-            touch_player(sid, name, slot, side)
+            touch_player(sid, name, slot)
             if side:
                 roster[sid] = side
+        ct_votes = sum(
+            1 if (side == "CT") == (team_of[sid] == 0) else -1
+            for sid, side in roster.items() if sid in team_of
+        )
+        ct_team[r["index"]] = (0 if ct_votes > 0 else 1) if ct_votes else ct_team.get(r["index"] - 1, 0)
+        for sid, side in roster.items():
+            join_team(sid, side, r["index"])
         if not roster and r["index"] > 1:
             roster = dict(rosters.get(r["index"] - 1, {}))
         rosters[r["index"]] = roster
@@ -266,14 +284,16 @@ def analyze_demo(
         victim_side = _norm_side(row.get("user_team_name")) or roster.get(victim, "")
         attacker_side = _norm_side(row.get("attacker_team_name")) or roster.get(attacker, "")
         if victim:
-            touch_player(victim, victim_name, None, victim_side)
+            touch_player(victim, victim_name)
+            join_team(victim, victim_side, r_no)
             deaths.append({"tick": tick, "round_index": r_idx, "victim": victim, "side": victim_side})
         if not attacker or attacker == victim:
             continue  # suicide / world
         if attacker_side and victim_side and attacker_side == victim_side:
             continue  # teamkill
         if attacker:
-            touch_player(attacker, attacker_name, None, attacker_side)
+            touch_player(attacker, attacker_name)
+            join_team(attacker, attacker_side, r_no)
         kills.append({
             "tick": tick,
             "round_index": r_idx,
@@ -357,8 +377,7 @@ def analyze_demo(
         p["damage"] = damage_by_attacker.get(sid, 0.0)
         p["adr"] = round(p["damage"] / round_count, 1) if round_count else 0.0
         p["hs_pct"] = round(100.0 * p["hs_kills"] / p["kills"], 1) if p["kills"] else 0.0
-        sides = [s for s in p["sides"] if s]
-        p["side"] = max(set(sides), key=sides.count) if sides else ""
+        p["side"] = {0: "CT", 1: "T"}.get(team_of.get(sid, -1), "")  # starting side
         p["name"] = p["name"] or f"Jogador {sid[-4:]}"
 
     # ---------------- featured player ----------------
@@ -375,11 +394,14 @@ def analyze_demo(
 
     def feat_side_in(r_idx: int) -> str:
         roster = rosters.get(rounds[r_idx]["index"], {})
-        return roster.get(featured) or fplayer["side"]
+        return roster.get(featured) or team_side(featured, rounds[r_idx]["index"])
 
     # ---------------- team scores & round results ----------------
-    ct_score = sum(1 for r in rounds if r["winner"] == "CT")
-    t_score = sum(1 for r in rounds if r["winner"] == "T")
+    team_wins = [0, 0]
+    for r in rounds:
+        if r["winner"]:
+            ct = ct_team[r["index"]]
+            team_wins[ct if r["winner"] == "CT" else 1 - ct] += 1
     feat_wins = 0
     feat_losses = 0
     for r_idx, r in enumerate(rounds):
@@ -395,8 +417,11 @@ def analyze_demo(
     gap_ticks = round(KILL_GAP_SECONDS * TICKRATE)
     lead_in_ticks = round(lead_in_s * TICKRATE)
     lead_out_ticks = round(lead_out_s * TICKRATE)
-    half_len = 12 if round_count > 16 else 8
-    pistol_rounds = {0, half_len}
+    # second pistol = first side swap (MR12, Wingman or short formats; later swaps are overtime)
+    halftime = next(
+        (i for i in range(1, round_count) if ct_team[rounds[i]["index"]] != ct_team[rounds[i - 1]["index"]]), 0
+    )
+    pistol_rounds = {0, halftime}
 
     # deaths per round per side, sorted by tick (for alive counts)
     deaths_in_round: dict[int, list[dict[str, Any]]] = {}
@@ -546,7 +571,7 @@ def analyze_demo(
         roster_players.sort(key=lambda p: (-p["kills"], p["deaths"], p["name"]))
         return {"score": score, "players": roster_players}
 
-    teams = {"CT": _team_block("CT", ct_score), "T": _team_block("T", t_score)}
+    teams = {"CT": _team_block("CT", team_wins[0]), "T": _team_block("T", team_wins[1])}
     sides_present = {s for s in ("CT", "T") if teams[s]["players"]}
     max_side_size = max((len(teams[s]["players"]) for s in sides_present), default=0)
     mode = "Wingman" if max_side_size and max_side_size <= 2 else "Competitivo"

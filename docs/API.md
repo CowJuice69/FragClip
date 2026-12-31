@@ -80,8 +80,8 @@ The UI language is **pt-BR**.
 {
   "...MatchSummary fields...",
   "teams": {
-    "CT": { "score": 9, "players": [PlayerStats] },
-    "T":  { "score": 4, "players": [PlayerStats] }
+    "CT": { "score": 13, "players": [PlayerStats] },
+    "T":  { "score": 9, "players": [PlayerStats] }
   },
   "featured_steamid": "76561198000000001",
   "rounds": [
@@ -91,7 +91,7 @@ The UI language is **pt-BR**.
   "demo": { "path": "data/demos/7700….dem", "size_bytes": 81234567, "tickrate": 64, "downloaded_at": "2026-12-27T22:00:00Z" }
 }
 ```
-- `teams` is `null` if not analyzed. `result` in rounds = `"win" | "loss"` from the featured player's perspective. `moments` is `[]` if not analyzed. `demo` is `null` if no demo.
+- `teams` is `null` if not analyzed. `CT`/`T` are the teams by **starting** side (rosters stay together after halftime); `score` is the total of rounds each team won. `result` in rounds = `"win" | "loss"` from the featured player's perspective. `moments` is `[]` if not analyzed. `demo` is `null` if no demo.
 - `PlayerStats`: `{ "steamid", "name", "kills", "deaths", "assists", "adr", "hs_pct", "featured": true|false }`.
 
 ### Clip (library item)

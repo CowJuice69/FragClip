@@ -19,7 +19,7 @@ function TeamColumn({
           <div className="team-side">{label}</div>
           <div className="team-sub">{players.length === 1 ? '1 jogador' : `${formatInt(players.length)} jogadores`}</div>
         </div>
-        <span className="team-score" title={`Rounds vencidos pelo time ${side}`}>
+        <span className="team-score" title={`Rounds vencidos pelo time que começou de ${side}`}>
           {formatInt(team?.score ?? null)}
         </span>
       </header>
@@ -94,8 +94,8 @@ export function StatsTab({ teams }: { teams: MatchDetail['teams'] }) {
   }
   return (
     <div className="stats-grid">
-      <TeamColumn side="CT" label="Contra-terroristas" team={ct} />
-      <TeamColumn side="T" label="Terroristas" team={t} />
+      <TeamColumn side="CT" label="Começou como CT" team={ct} />
+      <TeamColumn side="T" label="Começou como TR" team={t} />
     </div>
   );
 }
