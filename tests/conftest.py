@@ -7,7 +7,7 @@ os.environ.setdefault("FRAGCLIP_CONFIG", tempfile.mkdtemp(prefix="fragclip_test_
 
 import pytest  # noqa: E402
 
-from fragclip.services import tools  # noqa: E402
+from fragclip.services import tools, updater  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -16,3 +16,13 @@ def _no_real_game(monkeypatch):
     monkeypatch.setattr(tools, "find_cs2_folder", lambda: None)
     monkeypatch.setattr(tools, "cs2_running", lambda: False)
     monkeypatch.setattr(tools, "steam_running", lambda: False)
+
+
+@pytest.fixture(autouse=True)
+def _no_background_update_check(monkeypatch):
+    """Tests never call GitHub in the background; updater tests use the fake local release server."""
+    monkeypatch.setattr(updater, "start_auto_check", lambda *args, **kwargs: None)
+    updater.reset_for_tests()
+    yield
+    # Let a still-running download worker (if any) notice a cancel before the next test starts.
+    updater.reset_for_tests()
