@@ -297,6 +297,8 @@ The `release.yml` workflow runs on GitHub Actions (Windows), runs the tests, bui
 
 ## 🙏 Credits and licenses
 
+Created and maintained by [CowJuice69](https://github.com/CowJuice69). Bug fixes, code review and translation with help from [Claude](https://claude.com) (Anthropic) and [DeepSeek](https://www.deepseek.com).
+
 FragClip is distributed under the **MIT** license — see [`LICENSE`](LICENSE).
 
 - Map thumbnails/icons: [MurkyYT/cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) (extracted from the game; Valve Corporation assets) — converted to WebP by `scripts/fetch_map_assets.py`.
