@@ -379,6 +379,18 @@ def job_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
+def checkpoint() -> None:
+    """Flush the WAL into the main database file (called before the updater restarts the app)."""
+    if not config.DB_PATH.is_file():
+        return
+    conn = connect()
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def recover_jobs() -> list[int]:
     """Mark interrupted running jobs as error; return the ids of queued jobs to re-enqueue."""
     conn = connect()

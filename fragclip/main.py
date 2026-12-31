@@ -46,6 +46,12 @@ app = FastAPI(title="FragClip", version=config.VERSION, lifespan=lifespan)
 app.add_middleware(security.LocalOnlyMiddleware)
 
 
+@app.exception_handler(updater.HandoverInProgress)
+async def _handover_in_progress(_: Request, exc: updater.HandoverInProgress) -> JSONResponse:
+    """New jobs are refused with a clear message once the update hand-over has started."""
+    return JSONResponse(status_code=409, content={"detail": str(exc), "code": "update_restarting"})
+
+
 # --------------------------------------------------------------------------- #
 # request models
 # --------------------------------------------------------------------------- #

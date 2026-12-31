@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, db
-from . import analysis, compose, demo_io, edl, render, tools, valve_gc
+from . import analysis, compose, demo_io, edl, render, tools, updater, valve_gc
 from ..sharecode import decode_share_code
 
 
@@ -296,6 +296,11 @@ class JobManager:
     def stop(self) -> None:
         self._stop.set()
 
+    def join(self, timeout: float | None = None) -> None:
+        thread = self._thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout)
+
     # -- api ---------------------------------------------------------------- #
     def submit(
         self,
@@ -307,8 +312,11 @@ class JobManager:
         moment_id: str | None = None,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        job_id = db.insert_job(type_, title, subtitle, match_id=match_id, moment_id=moment_id, payload=payload)
-        self._queue.put(job_id)
+        # The gate is held while the row is queued, so an update hand-over either sees this job
+        # (and refuses to restart) or the job is refused with updater.HANDOVER_MESSAGE.
+        with updater.job_gate():
+            job_id = db.insert_job(type_, title, subtitle, match_id=match_id, moment_id=moment_id, payload=payload)
+            self._queue.put(job_id)
         row = db.get_job(job_id)
         return db.job_to_dict(row)
 

@@ -43,8 +43,9 @@ import threading
 import time
 import uuid
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -70,9 +71,13 @@ ALLOWED_SCHEMES = frozenset({"https"})
 
 AUTO_CHECK_INTERVAL_S = 6 * 3600
 AUTO_CHECK_DELAY_S = 2.5
+AUTO_LOOP_TICK_S = 60.0
 CHECK_TIMEOUT_S = 8.0
 RESTART_EXIT_DELAY_S = 0.9
 PROBE_LOCK_GRACE_S = 15.0
+ABORT_WAIT_S = 8.0
+TEMP_HELPER_PREFIX = "fragclip-update-helper-"
+TEMP_HELPER_MAX_AGE_S = 24 * 3600
 
 MAX_DOWNLOAD_BYTES = 600 * 1024 * 1024
 MAX_SUMS_BYTES = 64 * 1024
@@ -86,14 +91,21 @@ RELEASE_ROOT = "FragClip"
 SUMS_NAME = "SHA256SUMS.txt"
 JOURNAL_NAME = "journal.json"
 HELPER_NAME = "helper.ps1"
+RESTORE_CMD_NAME = "RESTORE FRAGCLIP.cmd"
+RESTORE_JOB_NAME = "restore-job.json"
+ABORT_FLAG_NAME = "abort.flag"
+RESTORE_CMD_MARKER = "helper.ps1"
 ENV_TOKEN = "FRAGCLIP_UPDATE_TOKEN"
+UPDATE_ROOT_PREFIX = ".fragclip-update-"
 PROGRAM_APP = "FragClip"
 
 # Top-level names that are user data even when they live inside the app folder. They must
 # never be listed in a release manifest and are never touched by the swap.
 USER_DATA_NAMES = frozenset({"data", "config", "logs", "demos", "clips", "work", "tools"})
 FORBIDDEN_SUFFIXES = (".local.json", ".db", ".sqlite", ".sqlite3", ".dem", ".mp4", ".log", ".zip", ".part")
-FORBIDDEN_NAMES = frozenset({"state.json", "app.lock", "app.url", "credentials.local.json", "settings.local.json"})
+FORBIDDEN_NAMES = frozenset({
+    "state.json", "app.lock", "app.url", "credentials.local.json", "settings.local.json", "restore fragclip.cmd",
+})
 _ENTRY_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._ -]{0,80}$")
 _RESERVED_NAMES = frozenset({
     "con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10)),
@@ -109,6 +121,7 @@ READ_ONLY_MESSAGE = (
     "folder by hand - your data and config folders stay where they are."
 )
 ROLLED_BACK_MESSAGE = "The update to FragClip {new} failed and the previous version {old} was restored. {reason}"
+HANDOVER_MESSAGE = "FragClip is restarting to install an update, so new jobs cannot be started. Try again in a moment."
 
 _JOB_LABELS = {
     "render": "A recording/render job",
@@ -137,6 +150,10 @@ class UpdateCheckError(RuntimeError):
 
 class _Cancelled(Exception):
     pass
+
+
+class HandoverInProgress(RuntimeError):
+    """Raised when a new job is submitted after the update hand-over has begun."""
 
 
 # --------------------------------------------------------------------------- #
@@ -407,12 +424,62 @@ def check_for_update(manual: bool = False) -> dict[str, Any]:
             _check_inflight = False
 
 
-def start_auto_check(delay: float | None = None) -> None:
-    """Schedule one silent automatic check shortly after start (at most one per 6 hours)."""
+def cleanup_old_helper_dirs(now: float | None = None, max_age_s: float = TEMP_HELPER_MAX_AGE_S) -> list[str]:
+    """Remove old ``%TEMP%\\fragclip-update-helper-*`` folders left by earlier builds.
+
+    Only real folders with exactly that name pattern are removed, never links/junctions,
+    and only when older than one day.
+    """
+    removed: list[str] = []
+    base = Path(tempfile.gettempdir())
+    current = time.time() if now is None else float(now)
+    try:
+        entries = list(base.iterdir())
+    except OSError:
+        return removed
+    for entry in entries:
+        name = entry.name
+        if not name.startswith(TEMP_HELPER_PREFIX) or len(name) <= len(TEMP_HELPER_PREFIX):
+            continue
+        try:
+            if _is_reparse_point(entry):
+                continue  # never follow or delete symlinks / junctions
+            st = os.lstat(entry)
+            if not stat.S_ISDIR(st.st_mode):
+                continue
+            if current - float(st.st_mtime) < max_age_s:
+                continue
+            shutil.rmtree(entry)
+            removed.append(name)
+        except OSError:
+            continue
+    return removed
+
+
+def _auto_loop(stop_event: threading.Event, tick: float) -> None:
+    """Periodic tick so the 6-hour rule also works for an app left open for days."""
+    while not stop_event.wait(tick):
+        try:
+            check_for_update(manual=False)
+        except Exception:  # noqa: BLE001 - background ticks are always silent
+            pass
+
+
+def start_auto_check(
+    delay: float | None = None, tick: float | None = None, stop_event: threading.Event | None = None,
+) -> None:
+    """Schedule the silent automatic check shortly after start and keep ticking while the app runs.
+
+    ``check_for_update`` itself enforces the setting and the 6-hour interval, so ticks are cheap.
+    """
+    cleanup_old_helper_dirs()
     if not auto_check_enabled():
         return
+    stop = stop_event if stop_event is not None else _auto_stop
 
     def run() -> None:
+        if stop.is_set():
+            return
         try:
             check_for_update(manual=False)
         except Exception:  # noqa: BLE001
@@ -421,6 +488,11 @@ def start_auto_check(delay: float | None = None) -> None:
     timer = threading.Timer(AUTO_CHECK_DELAY_S if delay is None else delay, run)
     timer.daemon = True
     timer.start()
+    loop = threading.Thread(
+        target=_auto_loop, args=(stop, AUTO_LOOP_TICK_S if tick is None else tick),
+        name="fragclip-update-check", daemon=True,
+    )
+    loop.start()
 
 
 def _newer_latest(cache: dict[str, Any]) -> dict[str, Any] | None:
@@ -482,9 +554,29 @@ _state: dict[str, Any] = {
 }
 _install_thread: threading.Thread | None = None
 _cancel = threading.Event()
+_auto_stop = threading.Event()
 _startup_notice: str | None = None
 _helper_procs: list[subprocess.Popen[Any]] = []
 _exit_process: Callable[[], None] = lambda: os._exit(0)
+
+# Hand-over gate: from the moment the update is handed to the helper until the process exits
+# (or the hand-over is cancelled) no new job may be queued, so nothing can be killed by the restart.
+_handover_lock = threading.RLock()
+_handover: dict[str, Any] = {"active": False, "token": None, "root": None}
+
+
+def handover_active() -> bool:
+    with _handover_lock:
+        return bool(_handover["active"])
+
+
+@contextmanager
+def job_gate() -> Iterator[None]:
+    """Context for queueing a job: refuses with a clear error while an update is taking over."""
+    with _handover_lock:
+        if _handover["active"]:
+            raise HandoverInProgress(HANDOVER_MESSAGE)
+        yield
 
 
 def _set(**fields: Any) -> None:
@@ -518,8 +610,47 @@ def app_dir() -> Path:
 
 
 def update_root(app: Path) -> Path:
-    """Staging/backup/journal folder beside the app folder (same volume, outside the app)."""
-    return app.parent / f".{app.name}.update"
+    """Staging/backup/journal folder beside the app folder (same volume, outside the app).
+
+    The folder name is ASCII-only (a short hash of the app folder name), so the visible
+    "RESTORE FRAGCLIP.cmd" written into the app folder stays pure ASCII and works with
+    spaces and non-ASCII characters in the app path (it reaches the folder via ``%~dp0..``).
+    """
+    key = hashlib.sha1(app.name.lower().encode("utf-8")).hexdigest()[:8]
+    return app.parent / f"{UPDATE_ROOT_PREFIX}{key}"
+
+
+def restore_cmd_path(app: Path) -> Path:
+    return app / RESTORE_CMD_NAME
+
+
+def _restore_cmd_text(app: Path) -> str:
+    """Text of the visible RESTORE FRAGCLIP.cmd (pure ASCII; reaches the update folder via %~dp0)."""
+    root_name = update_root(app).name
+    powershell = str(system32_dir() / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+    # "start /b" lets the batch file finish at once, so removing it after the rollback is safe.
+    return "\r\n".join([
+        "@echo off",
+        "rem FragClip restore helper: run this if FragClip does not start after an interrupted update.",
+        "rem It puts the previous program files back from the backup and starts FragClip again.",
+        f'start "" /b "{powershell}" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden '
+        f'-File "%~dp0..\\{root_name}\\{HELPER_NAME}" "%~dp0..\\{root_name}\\{RESTORE_JOB_NAME}"',
+        "exit /b 0",
+        "",
+    ])
+
+
+def _remove_restore_cmd(app: Path) -> None:
+    """Remove the visible restore command, but only if it is the one the helper wrote."""
+    path = restore_cmd_path(app)
+    try:
+        if not path.is_file() or _is_reparse_point(path):
+            return
+        text = path.read_text(encoding="ascii", errors="ignore")
+        if "helper.ps1" in text and "restore-job.json" in text:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def busy_reason() -> str | None:
@@ -1039,39 +1170,48 @@ def _helper_source_path() -> Path:
     return Path(__file__).resolve().parents[1] / "update_helper.ps1"
 
 
+def system32_dir() -> Path:
+    """The real Windows system directory (GetSystemDirectoryW) - never PATH, cwd or env vars."""
+    if os.name != "nt":
+        raise OSError("Windows system directory is only available on Windows")
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetSystemDirectoryW.restype = wintypes.UINT
+    kernel32.GetSystemDirectoryW.argtypes = [wintypes.LPWSTR, wintypes.UINT]
+    buffer = ctypes.create_unicode_buffer(600)
+    length = kernel32.GetSystemDirectoryW(buffer, len(buffer))
+    if length <= 0 or length >= len(buffer):
+        raise OSError("GetSystemDirectoryW failed")
+    return Path(buffer.value)
+
+
 def _powershell_exe() -> str:
-    found = shutil.which("powershell.exe") or shutil.which("powershell")
-    if found:
-        return found
-    system_root = os.environ.get("SystemRoot") or r"C:\Windows"
-    return str(Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+    """Absolute PowerShell path under the real System32 directory (nothing from PATH or cwd)."""
+    return str(system32_dir() / "WindowsPowerShell" / "v1.0" / "powershell.exe")
 
 
 def launch_helper(root: Path, job: dict[str, Any]) -> int:
-    """Start a copy of the helper hidden (no window) and return its PID.
+    """Start the helper hidden (no window, no console) from the update folder and return its PID.
 
-    The running copy lives in the temp folder, not in the update folder: Windows would
-    otherwise refuse to delete the update folder while the helper is still using it.
+    The helper script and job stay in the update folder beside the app (nothing is copied to
+    %TEMP%), so the visible RESTORE FRAGCLIP.cmd can always point at them. stdout/stderr go to
+    NUL and the working directory is the temp folder, so Windows lets the helper delete the
+    update folder at the end.
     """
     job_path = root / "job.json"
     _write_json_atomic(job_path, job)
-    helper_dir = Path(tempfile.gettempdir()) / f"fragclip-update-helper-{job.get('id') or uuid.uuid4().hex}"
-    helper_dir.mkdir(parents=True, exist_ok=True)
-    script = helper_dir / HELPER_NAME
-    shutil.copyfile(root / HELPER_NAME, script)
-    out_log = helper_dir / "output.log"
+    script = root / HELPER_NAME
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     args = [
         _powershell_exe(), "-NoLogo", "-NoProfile", "-NonInteractive",
         "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
         "-File", str(script), str(job_path),
     ]
-    with open(out_log, "ab") as log_fh:
-        # cwd must not be the update folder itself, or Windows would refuse to delete it at the end.
-        proc = subprocess.Popen(
-            args, stdin=subprocess.DEVNULL, stdout=log_fh, stderr=log_fh,
-            creationflags=creationflags, close_fds=True, cwd=str(helper_dir),
-        )
+    proc = subprocess.Popen(
+        args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=creationflags, close_fds=True, cwd=tempfile.gettempdir(),
+    )
     _helper_procs.append(proc)
     return int(proc.pid)
 
@@ -1158,6 +1298,58 @@ def cancel_install() -> dict[str, Any]:
     return update_status()
 
 
+def _release_handover() -> None:
+    with _handover_lock:
+        _handover.update(active=False, token=None, root=None)
+
+
+def _exit_blocker() -> str | None:
+    """Last look for running work just before leaving (new jobs are already refused)."""
+    with _handover_lock:
+        return busy_reason()
+
+
+def _abort_handover(root: Path, abort_flag: Path, reason: str) -> None:
+    """Cancel the hand-over while the helper is still waiting: tell it to abort, wait for it to
+    leave everything unchanged, clean the staging folder and stay in the running app."""
+    try:
+        abort_flag.write_text("abort\n", encoding="ascii")
+    except OSError:
+        pass
+    deadline = time.time() + ABORT_WAIT_S
+    while time.time() < deadline:
+        journal = _read_journal(root) or {}
+        pid = journal.get("helper_pid")
+        if journal.get("state") == "aborted" and not _process_alive(pid, journal.get("helper_create_time") or 0):
+            break
+        time.sleep(0.1)
+    _release_handover()
+    _cleanup_root(root)
+    _set(
+        phase="error", progress=0.0, message="", error_code="busy",
+        error=(
+            "The update was cancelled before restarting because new work started: "
+            f"{reason} Nothing was changed."
+        ),
+    )
+
+
+def _commit_exit() -> None:
+    """Leave cleanly so the helper can swap the files: stop the job worker, flush the database, exit."""
+    from . import jobs  # local import: jobs imports this module for the job gate
+
+    try:
+        jobs.manager.stop()
+        jobs.manager.join(2.0)
+    except Exception:  # noqa: BLE001 - best effort before leaving
+        pass
+    try:
+        db.checkpoint()
+    except Exception:  # noqa: BLE001
+        pass
+    _exit_process()
+
+
 def _install_worker(release: dict[str, Any], app: Path, root: Path) -> None:
     version = str(release["version"])
     asset = release["asset"]
@@ -1215,19 +1407,25 @@ def _install_worker(release: dict[str, Any], app: Path, root: Path) -> None:
         if cancel_requested():
             raise _Cancelled()
 
-        # Last checks right before handing over to the helper.
-        reason = busy_reason()
-        if reason:
-            raise UpdateError(reason, "busy")
-        if not is_packaged_build():
-            raise UpdateError(SOURCE_CHECKOUT_MESSAGE, "source_checkout")
-        problem = _probe_install_ready(app)
-        if problem:
-            raise UpdateError(problem, "read_only")
-
-        _set(phase="starting", progress=0.95, message="Restarting FragClip to finish the update…")
+        # ---- hand-over ------------------------------------------------------------------
+        # From here on no new job may be queued (job_gate), so nothing can start between the
+        # last busy check and the exit. The gate and the busy check are one atomic step.
         token = uuid.uuid4().hex
         port = int(config.PORT)
+        abort_flag = root / ABORT_FLAG_NAME
+        restore_cmd = restore_cmd_path(app)
+        with _handover_lock:
+            if not is_packaged_build():
+                raise UpdateError(SOURCE_CHECKOUT_MESSAGE, "source_checkout")
+            reason = busy_reason()
+            if reason:
+                raise UpdateError(reason, "busy")
+            problem = _probe_install_ready(app)
+            if problem:
+                raise UpdateError(problem, "read_only")
+            _handover.update(active=True, token=token, root=str(root))
+
+        _set(phase="starting", progress=0.95, message="Restarting FragClip to finish the update…")
         job = {
             "mode": "swap",
             "id": token,
@@ -1247,6 +1445,9 @@ def _install_worker(release: dict[str, Any], app: Path, root: Path) -> None:
             "expected_version": version,
             "rollback_version": config.VERSION,
             "health_timeout_s": 60,
+            "abort_flag": str(abort_flag),
+            "restore_cmd": str(restore_cmd),
+            "restore_job": str(root / RESTORE_JOB_NAME),
         }
         journal = {
             "id": token,
@@ -1259,6 +1460,7 @@ def _install_worker(release: dict[str, Any], app: Path, root: Path) -> None:
             "entries": list(manifest["entries"]),
             "exe_name": manifest["exe"],
             "moved": [],
+            "absent": [],
             "placed": [],
             "helper_pid": None,
             "helper_create_time": 0,
@@ -1266,16 +1468,31 @@ def _install_worker(release: dict[str, Any], app: Path, root: Path) -> None:
             "error": None,
             "port": port,
             "health_url": job["health_url"],
+            "restore_cmd": str(restore_cmd),
+            "abort_flag": str(abort_flag),
         }
-        _write_journal(root, journal)
-        pid = launch_helper(root, job)
-        journal["helper_pid"] = pid
-        journal["helper_create_time"] = process_create_time(pid) or 0
-        _write_journal(root, journal)
+        try:
+            _write_journal(root, journal)
+            pid = launch_helper(root, job)
+            journal["helper_pid"] = pid
+            journal["helper_create_time"] = process_create_time(pid) or 0
+            _write_journal(root, journal)
+        except Exception:
+            _release_handover()
+            raise
         _set(phase="restarting", progress=1.0, message="Restarting FragClip to finish the update…")
-        timer = threading.Timer(RESTART_EXIT_DELAY_S, _exit_process)
-        timer.daemon = True
-        timer.start()
+
+        # Give the HTTP response time to flush, then look one last time for running work
+        # (for example CS2 that was opened meanwhile - new jobs are already refused by the
+        # gate). If something is running, tell the waiting helper to abort and stay in the
+        # app; nothing has been moved at that point.
+        time.sleep(RESTART_EXIT_DELAY_S)
+        reason = _exit_blocker()
+        if reason:
+            _abort_handover(root, abort_flag, reason)
+            return
+        _commit_exit()
+        return
     except _Cancelled:
         _cleanup_root(root)
         _set(phase="idle", progress=0.0, message="Update cancelled.", error=None, error_code=None, target_version=None)
@@ -1307,12 +1524,15 @@ def _install_worker(release: dict[str, Any], app: Path, root: Path) -> None:
 # startup recovery (power loss / crash between swap steps)
 # --------------------------------------------------------------------------- #
 def _rollback_with_journal(app: Path, root: Path, journal: dict[str, Any]) -> tuple[bool, str | None]:
-    """Synchronous fallback rollback (used when the helper cannot be started)."""
+    """Synchronous, idempotent fallback rollback (used when the helper cannot be started).
+
+    Same rules as the helper's Invoke-Rollback: restore every backup copy; delete an entry
+    without a backup copy ONLY when the journal lists it in ``absent`` (the old version never
+    had it). A restored old file is never deleted, even when rollback runs several times.
+    """
     backup = root / "backup"
     entries = [str(e) for e in (journal.get("entries") or []) if isinstance(e, str) and is_program_entry(e)]
-    moved = {str(e) for e in (journal.get("moved") or [])}
-    state = str(journal.get("state") or "")
-    may_have_placed = state in ("placing", "verifying", "rolling_back", "rollback_failed")
+    absent = {str(e) for e in (journal.get("absent") or [])}
     try:
         for entry in entries:
             target = app / entry
@@ -1321,18 +1541,20 @@ def _rollback_with_journal(app: Path, root: Path, journal: dict[str, Any]) -> tu
                 if target.exists():
                     _remove_path(target)
                 os.replace(saved, target)
-            elif may_have_placed and entry in moved and target.exists():
-                # New-only entry from the update (the old version did not have it).
-                _remove_path(target)
         if backup.is_dir():
             for item in list(backup.iterdir()):
                 target = app / item.name
                 if target.exists():
                     _remove_path(target)
                 os.replace(item, target)
+        for entry in entries:
+            target = app / entry
+            if entry in absent and target.exists():
+                _remove_path(target)
         exe_name = str(journal.get("exe_name") or EXE_NAME)
         if not (app / exe_name).is_file():
             return False, "The previous FragClip.exe is missing after restoring the backup."
+        _remove_restore_cmd(app)
         return True, None
     except OSError as exc:
         return False, str(exc)
@@ -1367,6 +1589,8 @@ def _recover_job(root: Path, journal: dict[str, Any], wait_pid: int, wait_create
         "expected_version": str(journal.get("old_version") or ""),
         "rollback_version": str(journal.get("old_version") or ""),
         "health_timeout_s": 60,
+        "abort_flag": "",
+        "restore_cmd": str(restore_cmd_path(app)),
     }
 
 
@@ -1393,6 +1617,7 @@ def startup_recovery(app: Path | None = None) -> tuple[str, str | None]:
     if not journal_path.is_file():
         if root.exists() and not _helper_alive(root):
             _cleanup_root(root)
+            _remove_restore_cmd(app)
         return "none", None
     journal = _read_journal(root) or {}
     state = str(journal.get("state") or "")
@@ -1402,6 +1627,7 @@ def startup_recovery(app: Path | None = None) -> tuple[str, str | None]:
         if _helper_alive(root, journal):
             return "waiting", "An update is being installed. FragClip will start again by itself in a moment."
         _cleanup_root(root)
+        _remove_restore_cmd(app)
         return "cleaned", None
 
     if state in ("swapping", "placing", "verifying", "rolling_back", "rollback_failed"):
@@ -1419,6 +1645,7 @@ def startup_recovery(app: Path | None = None) -> tuple[str, str | None]:
         if not touched and not journal.get("moved"):
             # Nothing was moved yet; the old files are intact.
             _cleanup_root(root)
+            _remove_restore_cmd(app)
             return "cleaned", None
         if (root / HELPER_NAME).is_file():
             if config.IS_FROZEN:
@@ -1438,6 +1665,7 @@ def startup_recovery(app: Path | None = None) -> tuple[str, str | None]:
     if state in ("done", "rolled_back", "aborted", "failed"):
         reason = journal.get("error") if isinstance(journal.get("error"), str) else None
         _cleanup_root(root)
+        _remove_restore_cmd(app)
         if state == "rolled_back":
             message = _rollback_message(journal, reason)
             _startup_notice = message
@@ -1448,6 +1676,7 @@ def startup_recovery(app: Path | None = None) -> tuple[str, str | None]:
         return "cleaned", None
 
     _cleanup_root(root)
+    _remove_restore_cmd(app)
     return "cleaned", None
 
 
@@ -1460,3 +1689,4 @@ def reset_for_tests() -> None:
         _install_thread = None
         _startup_notice = None
         _cancel.clear()
+        _handover.update(active=False, token=None, root=None)
