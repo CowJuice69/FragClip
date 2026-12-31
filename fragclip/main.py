@@ -262,11 +262,6 @@ def api_match_download(match_id: str, body: DownloadIn | None = None) -> Any:
     if url and not url.lower().startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Informe uma URL http(s) válida para a demo.")
     if not url:
-        if row["error"] == "expired" and not row["demo_url"]:
-            raise HTTPException(
-                status_code=409,
-                detail="O link desta demo expirou (a Valve mantém demos por cerca de 1 mês).",
-            )
         if not row["demo_url"]:
             if not row["share_code"]:
                 return JSONResponse(

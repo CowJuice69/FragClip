@@ -68,7 +68,8 @@ def handle_download(job: Any, ctx: JobContext) -> dict[str, Any]:
     row = db.get_match(match_id)
     if row is None:
         raise RuntimeError("Partida não encontrada.")
-    url = (payload.get("url") or "").strip() or row["demo_url"]
+    pasted_url = (payload.get("url") or "").strip()
+    url = pasted_url or row["demo_url"]
     played_at = row["played_at"]
     if not url:
         if not row["share_code"]:
@@ -94,6 +95,11 @@ def handle_download(job: Any, ctx: JobContext) -> dict[str, Any]:
     try:
         demo_io.download_demo(url, dest, progress_cb=on_progress)
     except demo_io.DemoExpiredError as exc:
+        if pasted_url:
+            # says nothing about the official link: the automatic download must stay available
+            message = "A URL informada não retornou uma demo. Confira o link ou tente o download automático."
+            db.update_match(match_id, error=message, demo_error=message)
+            raise RuntimeError(message) from exc
         db.update_match(match_id, error="expired", demo_error=str(exc))
         raise RuntimeError(str(exc)) from exc
     except demo_io.DemoDownloadError as exc:

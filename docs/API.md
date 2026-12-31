@@ -182,7 +182,7 @@ The UI language is **pt-BR**.
 - `POST /api/matches/{id}/download` body `{ "url"?: "https://…/file.dem.bz2" }` → `{ "job": Job | null, "message"?: string }`.
   - If a demo already exists → `200 { "job": null, "message": "Demo já está disponível" }`.
   - If the demo URL can't be resolved automatically and no `url` was given → `422` `{ "detail": "…", "needs_url": true }`; the UI then asks for a direct URL or upload.
-  - `409` when the demo link is known to be expired.
+  - An expired Valve link sets the match `error` to `expired` when the job runs; a failed pasted `url` never does, so the automatic download can still be tried.
 - `POST /api/matches/{id}/render` body `{ "moment_ids"?: string[], "preset"?: "clean", "resolution"?: "1080p60" }` → `{ "jobs": [Job] }` (202). Default `moment_ids` = top 5 by rank. `409` if not analyzed; `422` if no demo.
 - `GET /api/matches/{id}/edl?preset=clean&moment_ids=m_..,m_..` → EDL JSON document (download-friendly, `Content-Disposition: attachment` optional). `404` if not analyzed.
 
