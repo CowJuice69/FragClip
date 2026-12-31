@@ -45,7 +45,7 @@ def npm_executable() -> str:
         found = shutil.which(name)
         if found:
             return found
-    raise SystemExit("npm não encontrado no PATH — instale o Node.js 20+ para compilar o frontend.")
+    raise SystemExit("npm not found on PATH — install Node.js 20+ to build the frontend.")
 
 
 def build_web() -> None:
@@ -81,48 +81,48 @@ def zip_dir(folder: Path, zip_path: Path) -> None:
             zf.write(path, arcname=str(Path(folder.name) / rel))
 
 
-QUICKSTART = """FragClip — CS2 highlights (portátil)
-=====================================
+QUICKSTART = """FragClip — CS2 highlights (portable)
+====================================
 
-1. Extraia esta pasta em qualquer lugar (ex.: Documentos\\FragClip).
-2. Execute FragClip.exe. O navegador abre em http://127.0.0.1:8765
-   (nada é enviado para a internet; os dados ficam na pasta data\\ ao lado do exe).
-3. Em Ajustes -> Ferramentas, clique em "Instalar ferramentas" (HLAE, FFmpeg e plugin CS2).
-4. Em Partidas, use uma destas opções (nenhuma exige login/credenciais Steam):
-   - Importar do CS2: importa as demos baixadas pelo jogo em Watch -> Your Matches -> Download;
-   - Enviar demo: arraste um arquivo .dem/.dem.gz/.dem.bz2/.dem.zst para a tela;
-   - Colar share code: adiciona a partida pelo código CSGO-... e baixa a demo com a Steam aberta.
-5. Escolha a partida, confira os momentos e clique em "Gerar highlights".
+1. Extract this folder anywhere (e.g. Documents\\FragClip).
+2. Run FragClip.exe. The browser opens at http://127.0.0.1:8765
+   (nothing is sent to the internet; data stays in the data\\ folder next to the exe).
+3. In Settings -> Tools, click "Install tools" (HLAE, FFmpeg and CS2 plugin).
+4. In Matches, use one of these options (none requires a Steam login/credentials):
+   - Import from CS2: imports the demos downloaded by the game under Watch -> Your Matches -> Download;
+   - Upload demo: drag a .dem/.dem.gz/.dem.bz2/.dem.zst file onto the screen;
+   - Paste share code: adds the match by its CSGO-... code and downloads the demo with Steam running.
+5. Pick the match, review the moments and click "Generate highlights".
 
-Requisitos: Windows 10/11 x64, Counter-Strike 2 instalado pela Steam, Steam aberta para
-gravar clipes (o CS2 é iniciado com -insecure em um desktop separado do Windows).
-Demos gravadas em versões antigas do CS2 podem não abrir na versão atual do jogo.
+Requirements: Windows 10/11 x64, Counter-Strike 2 installed through Steam, Steam running to
+record clips (CS2 is launched with -insecure on a separate Windows desktop).
+Demos recorded on older CS2 versions may not open in the current game version.
 """
 
 
 def write_quickstart(exe_dir: Path) -> None:
-    (exe_dir / "LEIA-ME.txt").write_text(QUICKSTART, encoding="utf-8")
+    (exe_dir / "README.txt").write_text(QUICKSTART, encoding="utf-8")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build portable FragClip release")
-    parser.add_argument("--skip-web", action="store_true", help="não rodar npm run build (usa web/dist existente)")
-    parser.add_argument("--skip-zip", action="store_true", help="não gerar o .zip/SHA256")
+    parser.add_argument("--skip-web", action="store_true", help="do not run npm run build (use the existing web/dist)")
+    parser.add_argument("--skip-zip", action="store_true", help="do not generate the .zip/SHA256")
     args = parser.parse_args()
 
     ver = version()
     if not args.skip_web:
         build_web()
     if not (ROOT / "web" / "dist" / "index.html").is_file():
-        raise SystemExit("web/dist/index.html não encontrado — rode `npm run build` em web/ primeiro.")
+        raise SystemExit("web/dist/index.html not found — run `npm run build` in web/ first.")
 
     t0 = time.time()
     run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "FragClip.spec"])
     exe_dir = DIST / "FragClip"
     exe = exe_dir / "FragClip.exe"
     if not exe.is_file():
-        raise SystemExit(f"Build falhou: {exe} não foi gerado.")
-    print(f"PyInstaller ok em {time.time() - t0:.0f}s: {exe}")
+        raise SystemExit(f"Build failed: {exe} was not generated.")
+    print(f"PyInstaller ok in {time.time() - t0:.0f}s: {exe}")
 
     if args.skip_zip:
         return 0
@@ -141,5 +141,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     if os.name != "nt":
-        print("Aviso: o build portátil é feito para Windows (PyInstaller no Windows).", file=sys.stderr)
+        print("Warning: the portable build is made for Windows (PyInstaller on Windows).", file=sys.stderr)
     raise SystemExit(main())

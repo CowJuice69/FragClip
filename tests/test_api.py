@@ -33,7 +33,7 @@ def test_api_flow(tmp_path, monkeypatch):
 
         # sync without credentials -> 400
         r = c.post("/api/steam/sync")
-        assert r.status_code == 400 and "Credenciais" in r.json()["detail"]
+        assert r.status_code == 400 and "credentials" in r.json()["detail"]
 
         # credentials: only presence flags come back, never the secrets
         r = c.put("/api/steam/credentials", json={"auth_code": "AAAA-AAAAA-AAAA", "known_share_code": "not-a-code"})

@@ -35,7 +35,7 @@ def _download(match_id, payload):
 
 def test_failed_pasted_url_keeps_automatic_download_available(match, monkeypatch):
     error = _download(match, {"url": "http://example.test/typo.dem"})
-    assert error != "expired" and "URL informada" in error
+    assert error != "expired" and "URL you entered" in error
     monkeypatch.setattr(jobs.manager, "submit", lambda *a, **k: {"id": 1, "payload": k["payload"]})
     assert api_match_download(match, None) == {"job": {"id": 1, "payload": {}}}
     # matches already marked by older versions are not stuck either

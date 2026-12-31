@@ -44,8 +44,8 @@ def test_cross_site_writes_are_blocked(client, origin):
 
 
 def test_configured_host_name_is_allowed(client, monkeypatch):
-    monkeypatch.setattr(config, "HOST", "Meu-PC")
-    assert client.get("/api/health", headers={"Host": "meu-pc:8765"}).status_code == 200
+    monkeypatch.setattr(config, "HOST", "My-PC")
+    assert client.get("/api/health", headers={"Host": "my-pc:8765"}).status_code == 200
 
 
 @pytest.mark.parametrize("path", [

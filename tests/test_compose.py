@@ -11,7 +11,7 @@ def _clip_edl(preset_effects=None, overlays=None):
     return {
         "duration_s": 12.0,
         "overlays": overlays if overlays is not None else [{
-            "type": "title", "text": "ACE de AWP", "subtitle": "Mirage · Round 17 · CowJuice",
+            "type": "title", "text": "AWP ACE", "subtitle": "Mirage · Round 17 · CowJuice",
             "style": "lower", "start_s": 0.3, "end_s": 3.3,
         }],
         "effects": preset_effects or {
@@ -23,7 +23,7 @@ def _clip_edl(preset_effects=None, overlays=None):
 
 def test_title_image_renders_transparent_png(tmp_path):
     out = tmp_path / "title.png"
-    ok = compose.make_title_image("ACE de AWP", "Mirage · Round 17 · CowJuice", 1920, 1080, "lower", out)
+    ok = compose.make_title_image("AWP ACE", "Mirage · Round 17 · CowJuice", 1920, 1080, "lower", out)
     assert ok and out.stat().st_size > 1000
     im = Image.open(out)
     assert im.mode == "RGBA" and im.size == (1920, 1080)

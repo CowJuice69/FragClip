@@ -23,16 +23,16 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Instalar dependências
+      - name: Install dependencies
         run: python -m pip install -e ".[dev]" pyinstaller
 
-      - name: Testes unitários/API
+      - name: Unit/API tests
         run: python -m pytest
 
       - name: Build web + FragClip.exe + zip + SHA256
         run: python scripts/build_release.py
 
-      - name: Smoke test do FragClip.exe (sobe e responde /api/health)
+      - name: FragClip.exe smoke test (starts and answers /api/health)
         shell: pwsh
         run: |
           $exe = "dist\FragClip\FragClip.exe"
@@ -48,16 +48,16 @@ jobs:
                 if ($r.ok) { $ok = $true; break }
               } catch { }
             }
-            if (-not $ok) { throw "FragClip.exe não respondeu em /api/health" }
+            if (-not $ok) { throw "FragClip.exe did not respond on /api/health" }
             Write-Host ("health ok: " + ($r | ConvertTo-Json -Compress))
             $ui = Invoke-WebRequest "http://127.0.0.1:8791/partidas" -UseBasicParsing -TimeoutSec 10
-            if ($ui.StatusCode -ne 200) { throw "UI não respondeu 200" }
+            if ($ui.StatusCode -ne 200) { throw "UI did not return 200" }
             Write-Host "UI ok"
           } finally {
             if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
           }
 
-      - name: Publicar no GitHub Release
+      - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |

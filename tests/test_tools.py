@@ -21,7 +21,7 @@ def test_reinstall_needs_force(monkeypatch):
         assert c.post("/api/tools/install", json={"tool": "hlae", "force": True}).status_code == 202
         assert c.post("/api/tools/install", json={"tool": "bogus", "force": True}).status_code == 422
     (args, kwargs), = submitted
-    assert args[1] == "Reinstalando HLAE" and kwargs["payload"] == {"tool": "hlae", "force": True}
+    assert args[1] == "Reinstalling HLAE" and kwargs["payload"] == {"tool": "hlae", "force": True}
 
 
 def test_force_reaches_only_the_requested_installer(monkeypatch):

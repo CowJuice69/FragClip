@@ -14,12 +14,12 @@ def test_ace_awp_title_and_tags():
     assert tags[0] == "ACE"
     assert "CLUTCH 1v3" in tags
     assert "NO-SCOPE" in tags
-    assert scoring.build_title(kills, multikill=5, clutch=3) == "ACE de AWP"
+    assert scoring.build_title(kills, multikill=5, clutch=3) == "AWP ACE"
 
 
 def test_pistol_round_title():
     kills = [kill("usp_silencer", headshot=True) for _ in range(4)]
-    assert scoring.build_title(kills, multikill=4, is_pistol=True) == "4K no pistol"
+    assert scoring.build_title(kills, multikill=4, is_pistol=True) == "4K on pistol"
     assert "PISTOL" in scoring.build_tags(kills, multikill=4, is_pistol=True)
 
 
@@ -49,7 +49,7 @@ def test_special_kills_add_score():
 
 
 def test_knife_and_zeus():
-    assert scoring.weapon_label("knife_karambit") == "Faca"
+    assert scoring.weapon_label("knife_karambit") == "Knife"
     tags = scoring.build_tags([kill("knife_karambit"), kill("knife_karambit")], multikill=2)
     assert "KNIFE" in tags
     assert "ZEUS" in scoring.build_tags([kill("taser")], multikill=1)

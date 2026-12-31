@@ -51,7 +51,7 @@ def test_decompressed_size_is_limited(tmp_path, monkeypatch, codec):
     monkeypatch.setattr(demo_io, "MAX_DEMO_BYTES", 2 << 20)
     src, dest = tmp_path / "src", tmp_path / "out" / "a.dem"
     src.write_bytes(CODECS[codec](b"PBDEMS2\0" + b"\0" * (8 << 20)))
-    with pytest.raises(demo_io.DemoDownloadError, match="limite"):
+    with pytest.raises(demo_io.DemoDownloadError, match="limit"):
         demo_io.install_demo_file(src, dest)
     assert os.listdir(dest.parent) == []
 
@@ -66,7 +66,7 @@ def test_one_damaged_replay_does_not_abort_the_import(tmp_path, monkeypatch):
         assert len(body["imported"]) == 1
         assert len(body["errors"]) == 1 and body["errors"][0].startswith("bad.dem.gz")
         r = c.post("/api/matches/upload", files={"file": ("bad.dem.gz", gzip.compress(DEMO)[:1000])})
-        assert r.status_code == 400 and "corrompido" in r.json()["detail"]
+        assert r.status_code == 400 and "corrupted" in r.json()["detail"]
 
 
 def test_upload_does_not_block_other_requests(monkeypatch):

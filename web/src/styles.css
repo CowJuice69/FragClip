@@ -1982,7 +1982,7 @@ code {
   font-weight: 700;
 }
 
-/* ---- round timeline (aba) ---- */
+/* ---- round timeline (tab) ---- */
 
 .rounds-wrap {
   padding-bottom: 4px;
@@ -3168,7 +3168,7 @@ select.input option {
   background: var(--mut2);
 }
 
-/* ---- Efeitos ---- */
+/* ---- Effects ---- */
 
 .preset-grid {
   display: grid;
@@ -3595,7 +3595,7 @@ select.input option {
 }
 
 /* ==========================================================================
-   Modais
+   Modals
    ========================================================================== */
 
 .modal-backdrop {

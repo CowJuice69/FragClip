@@ -6,7 +6,7 @@ from fragclip.services import edl
 def _moment(mid, rank, score, title, round_no, start, end, kill_ticks, **kw):
     events = [{"tick": t, "type": "kill", "label": f"kill {i + 1}/{len(kill_ticks)}",
                "weapon": "ak47", "headshot": i == 0, "victim": "x"} for i, t in enumerate(kill_ticks)]
-    events.append({"tick": end - 20, "type": "round_end", "label": "Fim da rodada"})
+    events.append({"tick": end - 20, "type": "round_end", "label": "End of round"})
     base = {
         "id": mid, "rank": rank, "score": score, "title": title, "round": round_no, "side": "attack",
         "tags": ["3K"], "kills": len(kill_ticks), "start_tick": start, "end_tick": end,
@@ -27,8 +27,8 @@ ANALYSIS = {
                 "has_moment": i in (3, 5)} for i in range(1, 7)],
     "moments": [
         # deliberately unsorted by rank in the list
-        _moment("m_x_2", 2, 80, "3K de AK", 5, 5000, 5240, [5100, 5150, 5200]),
-        _moment("m_x_1", 1, 95, "ACE de AWP", 3, 3000, 3280, [3128, 3160, 3200, 3230, 3264]),
+        _moment("m_x_2", 2, 80, "AK 3K", 5, 5000, 5240, [5100, 5150, 5200]),
+        _moment("m_x_1", 1, 95, "AWP ACE", 3, 3000, 3280, [3128, 3160, 3200, 3230, 3264]),
         _moment("m_x_3", 3, 60, "Clutch 1v2", 6, 6000, 6150, [6064]),
     ],
     "meta": {"tickrate": 64.0},
@@ -47,7 +47,7 @@ def test_clean_preset_defaults_to_top_n():
     assert clip["duration_s"] == pytest.approx(280 / 64.0, abs=0.01)
     assert clip["effects"]["kill_flash"] is False
     title = clip["overlays"][0]
-    assert title["text"] == "ACE de AWP"
+    assert title["text"] == "AWP ACE"
     assert title["subtitle"] == "Mirage · Round 3 · CowJuice"
     assert title["style"] == "lower"
     ev = {e["label"]: e for e in clip["events"]}

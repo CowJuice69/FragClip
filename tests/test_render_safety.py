@@ -100,7 +100,7 @@ def test_render_refuses_to_start_while_cs2_is_open(cs2, tmp_path, monkeypatch):
     _fake_tools(monkeypatch, tmp_path, cs2)
     monkeypatch.setattr(tools, "cs2_running", lambda: True)
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not launch")))
-    with pytest.raises(render.RenderError, match="Feche o jogo"):
+    with pytest.raises(render.RenderError, match="Close the game"):
         render.record(tmp_path / "a.dem", [PLAN], tmp_path / "work")
     assert cs2[1].read_bytes() == ORIGINAL
 
@@ -114,7 +114,7 @@ def test_timeout_ends_only_the_processes_of_the_recording(cs2, tmp_path, monkeyp
     monkeypatch.setattr(render, "GAME_PROCESS", game)
     outsider = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
     try:
-        with pytest.raises(render.RenderError, match="Tempo esgotado"):
+        with pytest.raises(render.RenderError, match="Timed out"):
             render.record(tmp_path / "a.dem", [PLAN], tmp_path / "work", timeout_s=4)
         assert win_job._image_name(int(pid_file.read_text())) == ""
         assert outsider.poll() is None
