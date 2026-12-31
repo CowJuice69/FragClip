@@ -254,7 +254,7 @@ def handle_tools(job: Any, ctx: JobContext) -> dict[str, Any]:
 
     ctx.update(0.02, "downloading", "Baixando ferramentas…")
     try:
-        installed = tools.install_missing(tool, on_progress)
+        installed = tools.install_missing(tool, on_progress, force=bool(payload.get("force")))
     except tools.ToolError as exc:
         raise RuntimeError(str(exc)) from exc
     return {"installed": installed, "tool": tool}

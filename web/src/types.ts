@@ -274,6 +274,8 @@ export interface RenderResult {
   jobs: Job[];
 }
 
+export type InstallableTool = 'hlae' | 'ffmpeg' | 'plugin';
+
 export interface InstallToolsResult {
   job: Job;
 }

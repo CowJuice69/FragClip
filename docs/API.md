@@ -213,7 +213,7 @@ The UI language is **pt-BR**.
 ```
 - `GET /api/settings` → `{ "default_preset": "clean", "default_resolution": "1080p60", "top_n": 5, "lead_in_s": 4.0, "lead_out_s": 3.0 }`
 - `PUT /api/settings` (partial body of the above) → updated settings object.
-- `POST /api/tools/install` body `{ "tool"?: "all" | "hlae" | "ffmpeg" | "plugin" }` → `{ "job": Job }` (202). Installs missing tools into `data/tools/` (HLAE from GitHub releases, FFmpeg build, CS2 server plugin).
+- `POST /api/tools/install` body `{ "tool"?: "all" | "hlae" | "ffmpeg" | "plugin", "force"?: false }` → `{ "job": Job }` (202). Installs missing tools into `data/tools/` (HLAE from GitHub releases, FFmpeg build, CS2 server plugin). `400` when already installed, unless `force` is `true` (reinstall with the latest version).
 
 ## Notes for the frontend
 - Poll `GET /api/status` on mount; poll `GET /api/jobs` every 1.2 s while any job is `queued`/`running`; when a job finishes, refresh `/api/matches`, the selected match detail and `/api/library`.

@@ -72,6 +72,17 @@ def http_download(url: str, dest: Path, progress: ProgressCb = None, timeout: fl
     os.replace(tmp, dest)
 
 
+def check_zip(zip_path: Path) -> None:
+    """Reject a damaged download before the installed copy is removed."""
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            bad = zf.testzip()
+    except zipfile.BadZipFile as exc:
+        raise ToolError(f"Download corrompido: {zip_path.name}. Tente novamente.") from exc
+    if bad:
+        raise ToolError(f"Download corrompido: {zip_path.name}. Tente novamente.")
+
+
 def extract_zip(zip_path: Path, dest_dir: Path) -> None:
     dest_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as zf:
@@ -242,6 +253,7 @@ def install_hlae(progress: ProgressCb = None) -> Path:
     http_download(asset_url, zip_path, lambda p: progress(0.1 + 0.8 * p) if progress else None)
     if progress:
         progress(0.92)
+    check_zip(zip_path)
     target = hlae_dir()
     if target.exists():
         shutil.rmtree(target, ignore_errors=True)
@@ -307,7 +319,8 @@ def install_ffmpeg(progress: ProgressCb = None) -> Path:
         zip_path = config.TOOLS_DIR / "ffmpeg.zip"
         try:
             http_download(url, zip_path, lambda p: progress(0.05 + 0.8 * p) if progress else None, timeout=900.0)
-        except (httpx.HTTPError, OSError) as exc:
+            check_zip(zip_path)
+        except (httpx.HTTPError, OSError, ToolError) as exc:
             last_error = str(exc)
             continue
         if progress:
@@ -476,8 +489,8 @@ def tools_status() -> dict[str, Any]:
     }
 
 
-def install_missing(tool: str = "all", progress: ProgressCb = None) -> list[str]:
-    """Install the requested tool(s). Returns the list of installed tool names."""
+def install_missing(tool: str = "all", progress: ProgressCb = None, *, force: bool = False) -> list[str]:
+    """Install the requested tool(s), even when present if ``force``. Returns the installed names."""
     installed: list[str] = []
     steps: list[tuple[str, Callable[[ProgressCb], Any], Callable[[], Any]]] = [
         ("hlae", install_hlae, lambda: hlae_info()["ok"]),
@@ -490,7 +503,7 @@ def install_missing(tool: str = "all", progress: ProgressCb = None) -> list[str]
         def sub(p: float, _idx: int = idx) -> None:
             if progress:
                 progress((_idx + p) / total)
-        if checker():
+        if not force and checker():
             if progress:
                 progress((idx + 1) / total)
             continue

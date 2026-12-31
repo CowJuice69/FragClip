@@ -81,6 +81,7 @@ class SettingsIn(BaseModel):
 
 class InstallIn(BaseModel):
     tool: str = "all"
+    force: bool = False
 
 
 class Cs2ImportIn(BaseModel):
@@ -513,17 +514,20 @@ def api_tools_install(body: InstallIn | None = None) -> Any:
     tool = (body.tool if body else "all") or "all"
     if tool not in ("all", "hlae", "ffmpeg", "plugin"):
         raise HTTPException(status_code=422, detail="Ferramenta inválida.")
-    st = tools.tools_status()
-    if tool == "all" and st["hlae"]["ok"] and st["ffmpeg"]["ok"] and st["plugin"]["ok"]:
-        raise HTTPException(status_code=400, detail="As ferramentas já estão instaladas.")
-    if tool == "hlae" and st["hlae"]["ok"]:
-        raise HTTPException(status_code=400, detail="O HLAE já está instalado.")
-    if tool == "ffmpeg" and st["ffmpeg"]["ok"]:
-        raise HTTPException(status_code=400, detail="O FFmpeg já está instalado.")
-    if tool == "plugin" and st["plugin"]["ok"]:
-        raise HTTPException(status_code=400, detail="O plugin CS2 já está instalado.")
-    label = {"all": "Instalando ferramentas", "hlae": "Instalando HLAE", "ffmpeg": "Instalando FFmpeg", "plugin": "Instalando plugin CS2"}[tool]
-    job = jobs.manager.submit("tools_install", label, "Download e extração para data/tools", payload={"tool": tool})
+    force = bool(body and body.force)
+    if not force:
+        st = tools.tools_status()
+        if tool == "all" and st["hlae"]["ok"] and st["ffmpeg"]["ok"] and st["plugin"]["ok"]:
+            raise HTTPException(status_code=400, detail="As ferramentas já estão instaladas.")
+        if tool == "hlae" and st["hlae"]["ok"]:
+            raise HTTPException(status_code=400, detail="O HLAE já está instalado.")
+        if tool == "ffmpeg" and st["ffmpeg"]["ok"]:
+            raise HTTPException(status_code=400, detail="O FFmpeg já está instalado.")
+        if tool == "plugin" and st["plugin"]["ok"]:
+            raise HTTPException(status_code=400, detail="O plugin CS2 já está instalado.")
+    name = {"all": "ferramentas", "hlae": "HLAE", "ffmpeg": "FFmpeg", "plugin": "plugin CS2"}[tool]
+    label = f"{'Reinstalando' if force else 'Instalando'} {name}"
+    job = jobs.manager.submit("tools_install", label, "Download e extração para data/tools", payload={"tool": tool, "force": force})
     return JSONResponse(status_code=202, content={"job": job})
 
 

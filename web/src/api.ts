@@ -4,6 +4,7 @@ import type {
   Cs2ImportResult,
   Cs2Replays,
   DownloadResult,
+  InstallableTool,
   InstallToolsResult,
   Job,
   JobsResponse,
@@ -276,7 +277,7 @@ export const api = {
   putSettings(payload: Partial<Settings>): Promise<Settings> {
     return request<Settings>('/api/settings', { method: 'PUT', body: payload });
   },
-  installTools(tool: 'all' | 'hlae' | 'ffmpeg' | 'plugin' = 'all'): Promise<InstallToolsResult> {
-    return request<InstallToolsResult>('/api/tools/install', { method: 'POST', body: { tool } });
+  installTools(tool: 'all' | InstallableTool = 'all', force = false): Promise<InstallToolsResult> {
+    return request<InstallToolsResult>('/api/tools/install', { method: 'POST', body: { tool, force } });
   },
 };

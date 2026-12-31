@@ -17,7 +17,7 @@ import { JobProgress } from '../components/JobParts';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { useSteamSync } from '../hooks/useSteamSync';
-import type { SteamCredentialsPayload } from '../types';
+import type { InstallableTool, SteamCredentialsPayload } from '../types';
 import { formatInt, isActiveJob, shortSteamId, timeAgo } from '../utils/format';
 
 interface SteamErrors {
@@ -36,6 +36,7 @@ interface ToolRow {
   ok: boolean;
   detail: string;
   version: string | null;
+  installable?: InstallableTool;
 }
 
 export function SettingsPage() {
@@ -151,6 +152,7 @@ export function SettingsPage() {
           ok: Boolean(tools.hlae?.ok),
           detail: tools.hlae?.path ?? 'HLAE.exe não encontrado',
           version: tools.hlae?.version ?? null,
+          installable: 'hlae',
         },
         {
           key: 'ffmpeg',
@@ -158,6 +160,7 @@ export function SettingsPage() {
           ok: Boolean(tools.ffmpeg?.ok),
           detail: tools.ffmpeg?.path ?? 'ffmpeg não encontrado',
           version: tools.ffmpeg?.version ?? null,
+          installable: 'ffmpeg',
         },
         {
           key: 'plugin',
@@ -165,6 +168,7 @@ export function SettingsPage() {
           ok: Boolean(tools.plugin?.ok),
           detail: tools.plugin?.path ?? 'server.dll não encontrado',
           version: null,
+          installable: 'plugin',
         },
         {
           key: 'gpu',
@@ -190,13 +194,17 @@ export function SettingsPage() {
   const latestInstall = jobs.find((job) => job.type === 'tools_install') ?? null;
   const lastInstallError = !installJob && latestInstall?.status === 'error' ? latestInstall : null;
 
-  const handleInstall = async () => {
+  const handleInstall = async (reinstall?: InstallableTool) => {
     if (installing || installJob) return;
     setInstalling(true);
     try {
-      const result = await api.installTools('all');
+      const result = await api.installTools(reinstall ?? 'all', Boolean(reinstall));
       if (result.job) trackJobs([result.job]);
-      toast.success('Instalação das ferramentas na fila', 'HLAE, FFmpeg e plugin do CS2 serão baixados para data/tools/.');
+      if (reinstall) {
+        toast.success('Reinstalação na fila', 'A versão mais recente será baixada para data/tools/.');
+      } else {
+        toast.success('Instalação das ferramentas na fila', 'HLAE, FFmpeg e plugin do CS2 serão baixados para data/tools/.');
+      }
       await refreshJobs();
     } catch (error) {
       toast.error('Não foi possível iniciar a instalação', toApiError(error).detail);
@@ -482,6 +490,17 @@ export function SettingsPage() {
                       <span className="tver" title={row.version}>
                         {row.version}
                       </span>
+                    ) : null}
+                    {row.ok && row.installable ? (
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        onClick={() => void handleInstall(row.installable)}
+                        disabled={installing || Boolean(installJob)}
+                        title={`Baixar e instalar ${row.name} de novo (útil depois de um patch do CS2)`}
+                      >
+                        Reinstalar
+                      </button>
                     ) : null}
                   </div>
                 ))}
