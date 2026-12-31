@@ -11,7 +11,7 @@
 [![No account · no cloud](https://img.shields.io/badge/no%20account%20%C2%B7%20no%20cloud-100%25%20local-2f81f7?style=for-the-badge)](#privacy)
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/cowjuice69)
 
-<img src="docs/screenshots/partidas.png" alt="FragClip Matches screen: match list, detected moments, round timeline and the Generate highlights button" width="900">
+<img src="docs/screenshots/matches.png" alt="FragClip Matches screen: match list, detected moments, round timeline and the Generate highlights button" width="900">
 
 *Pick the moments, adjust the preset and click **Generate highlights** — the rest happens on your PC.*
 </div>
@@ -49,8 +49,8 @@ Everything runs on your computer, through a local web UI at `http://127.0.0.1:87
 ## 🎨 Inside the app
 
 <p align="center">
-  <img src="docs/screenshots/estatisticas.png" alt="FragClip Stats tab with both teams, K/D/A, ADR and HS%" width="445">
-  <img src="docs/screenshots/efeitos.png" alt="FragClip Effects page with the Clean, Flash and Hype presets" width="445">
+  <img src="docs/screenshots/statistics.png" alt="FragClip Stats tab with both teams, K/D/A, ADR and HS%" width="445">
+  <img src="docs/screenshots/effects.png" alt="FragClip Effects page with the Clean, Flash and Hype presets" width="445">
 </p>
 
 **Effect presets**
