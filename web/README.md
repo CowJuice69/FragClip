@@ -1,17 +1,17 @@
 # FragClip — Frontend (web)
 
-SPA em **React 18 + Vite + TypeScript (strict)** para o FragClip, o app de highlights de CS2.
-Interface 100% em **pt-BR**, tema escuro seguindo o mockup visual do projeto.
+SPA built with **React 18 + Vite + TypeScript (strict)** for FragClip, the CS2 highlights app.
+The interface is 100% in **English**, with a dark theme following the project's visual mockup.
 
-O frontend **não inicia nem controla o backend**: ele só conversa com a API FastAPI local
-(`http://127.0.0.1:8765`) através de `/api`, `/maps` e `/files`.
+The frontend **does not start or control the backend**: it only talks to the local FastAPI API
+(`http://127.0.0.1:8765`) through `/api`, `/maps` and `/files`.
 
-## Requisitos
+## Requirements
 
-- Node.js 18+ (recomendado 20/22/26) e npm
-- Backend do FragClip rodando em `http://127.0.0.1:8765` (contrato em `../docs/API.md`)
+- Node.js 18+ (20/22/26 recommended) and npm
+- FragClip backend running at `http://127.0.0.1:8765` (contract in `../docs/API.md`)
 
-## Como rodar (desenvolvimento)
+## Running (development)
 
 ```bash
 cd web
@@ -19,32 +19,32 @@ npm install
 npm run dev
 ```
 
-- Abre em **http://localhost:5173** (porta fixa: `strictPort: true`).
-- O Vite faz proxy de `/api`, `/maps` e `/files` para `http://127.0.0.1:8765` (veja `vite.config.ts`).
-- As miniaturas/ícones dos mapas ficam em `public/maps/thumb/<key>.webp` e `public/maps/icon/<key>.webp`
-  (créditos em `public/maps/CREDITS.md`). Mapas sem asset caem em fallback com gradiente + nome do mapa.
+- Opens at **http://localhost:5173** (fixed port: `strictPort: true`).
+- Vite proxies `/api`, `/maps` and `/files` to `http://127.0.0.1:8765` (see `vite.config.ts`).
+- Map thumbnails/icons live in `public/maps/thumb/<key>.webp` and `public/maps/icon/<key>.webp`
+  (credits in `public/maps/CREDITS.md`). Maps without an asset fall back to a gradient + map name.
 
-Se o backend não estiver de pé, o app mostra um painel amigável
-("Não foi possível falar com o servidor local…") com botão **Tentar novamente** — nunca uma tela em branco.
+If the backend is not up, the app shows a friendly panel
+("Could not reach the local server…") with a **Try again** button — never a blank screen.
 
-## Build de produção
+## Production build
 
 ```bash
-npm run build      # tsc --noEmit && vite build  ->  gera web/dist/
-npm run preview    # serve o dist em http://localhost:4173 (sem proxy de API)
-npm run typecheck  # apenas checagem de tipos
+npm run build      # tsc --noEmit && vite build  ->  generates web/dist/
+npm run preview    # serves dist at http://localhost:4173 (no API proxy)
+npm run typecheck  # type check only
 ```
 
-Em produção o `dist/` é servido pelo próprio backend FastAPI (com fallback de SPA para as rotas
+In production, `dist/` is served by the FastAPI backend itself (with SPA fallback for the routes
 `/partidas/:id`, `/biblioteca`, `/fila`, `/efeitos`, `/ajustes`).
 
-## Variáveis de ambiente
+## Environment variables
 
-Nenhuma variável é necessária no frontend. Todos os pedidos usam caminhos relativos
-(`/api/...`), então a mesma build funciona atrás do proxy do Vite (dev) ou servida pelo backend.
-Para apontar o proxy de dev para outro endereço, altere a constante `BACKEND` em `vite.config.ts`.
+No variable is needed in the frontend. All requests use relative paths
+(`/api/...`), so the same build works behind the Vite proxy (dev) or served by the backend.
+To point the dev proxy at another address, change the `BACKEND` constant in `vite.config.ts`.
 
-## Estrutura
+## Layout
 
 ```
 web/
@@ -53,58 +53,59 @@ web/
 ├─ tsconfig.json           # strict, noUnusedLocals/Parameters
 ├─ public/
 │  ├─ favicon.svg
-│  └─ maps/{thumb,icon}/   # assets dos mapas (webp) + CREDITS.md
+│  └─ maps/{thumb,icon}/   # map assets (webp) + CREDITS.md
 └─ src/
    ├─ main.tsx             # bootstrap + ToastProvider/BrowserRouter/AppProvider
-   ├─ App.tsx              # shell (Header/Footer), rotas, splash e estado offline
-   ├─ api.ts               # cliente fetch tipado + ApiError (extrai {detail}, needs_url, etc.)
-   ├─ types.ts             # tipos do contrato docs/API.md
-   ├─ styles.css           # tema global (variáveis do mockup + componentes)
+   ├─ App.tsx              # shell (Header/Footer), routes, splash and offline state
+   ├─ api.ts               # typed fetch client + ApiError (extracts {detail}, needs_url, etc.)
+   ├─ types.ts             # types for the docs/API.md contract
+   ├─ styles.css           # global theme (mockup variables + components)
    ├─ context/
-   │  ├─ ToastContext.tsx  # toasts globais (sucesso/erro/info, auto-dismiss)
-   │  └─ AppContext.tsx    # status, partidas, biblioteca, jobs, presets/settings + polling
+   │  ├─ ToastContext.tsx  # global toasts (success/error/info, auto-dismiss)
+   │  └─ AppContext.tsx    # status, matches, library, jobs, presets/settings + polling
    ├─ hooks/
-   │  ├─ useMatchDetail.ts # GET /api/matches/{id} com reload em conclusão de job
+   │  ├─ useMatchDetail.ts # GET /api/matches/{id} with reload when a job finishes
    │  ├─ useSteamSync.ts   # POST /api/steam/sync (toast; 400 -> /ajustes)
    │  └─ useUploadDemo.ts  # POST /api/matches/upload (multipart `file`)
-   ├─ utils/format.ts      # datas pt-BR, ADR 1 casa, bytes, duração, pills, tags, jobs...
-   ├─ components/          # Header, Footer, Icons (SVG inline), MapArt, Modal, JobParts...
+   ├─ utils/format.ts      # English dates, 1-decimal ADR, bytes, duration, pills, tags, jobs...
+   ├─ components/          # Header, Footer, Icons (inline SVG), MapArt, Modal, JobParts...
    └─ pages/
-      ├─ MatchesPage.tsx   # /partidas e /partidas/:id (lista + detalhe)
-      ├─ match/            # MatchDetailPanel + abas (Highlights, Estatísticas, Rounds, Arquivos) + modal de URL
-      ├─ LibraryPage.tsx   # /biblioteca (grid + player modal + excluir)
-      ├─ QueuePage.tsx     # /fila (jobs recentes)
-      ├─ EffectsPage.tsx   # /efeitos (presets + top N + lead-in/out + resolução)
-      └─ SettingsPage.tsx  # /ajustes (Steam, ferramentas, sobre)
+      ├─ MatchesPage.tsx   # /partidas and /partidas/:id (list + detail)
+      ├─ match/            # MatchDetailPanel + tabs (Highlights, Stats, Rounds, Files) + URL modal
+      ├─ LibraryPage.tsx   # /biblioteca (grid + player modal + delete)
+      ├─ QueuePage.tsx     # /fila (recent jobs)
+      ├─ EffectsPage.tsx   # /efeitos (presets + top N + lead-in/out + resolution)
+      └─ SettingsPage.tsx  # /ajustes (Steam, tools, about)
 ```
 
-## Comportamento e decisões
+## Behaviour and decisions
 
-- **Rotas**: `/` redireciona para `/partidas`; `/partidas` sem id seleciona automaticamente a partida
-  mais recente e navega para `/partidas/:id`.
-- **Polling**: `GET /api/jobs?limit=50` a cada **1,2 s** enquanto há job `queued`/`running`
-  (a cada 4 s quando ocioso, para pegar jobs iniciados fora do app e manter badges/footer frescos).
-  Quando um job ativo termina, o app recarrega partidas, o detalhe selecionado, a biblioteca, o
-  status e os ajustes; erros de job viram toast com `job.error`.
-- **Seleção de momentos**: modo "Automático (top N)" usa `settings.top_n`; desligar mantém a seleção
-  atual e permite escolher manualmente; checkboxes individuais funcionam como override. Clicar em uma
-  célula da timeline marca o primeiro momento daquele round.
-- **Render**: `POST /api/matches/{id}/render` com `{ moment_ids, preset, resolution }`; cada job
-  devolvido é rastreado para que a conclusão dispare os refreshes mesmo se terminar entre polls.
-- **EDL**: botões "Exportar EDL" são `<a download>` para
-  `/api/matches/{id}/edl?preset=…&moment_ids=a,b,c` (momentos selecionados; sem `moment_ids` o backend
-  usa o padrão dele).
-- **Demo ausente**: "Baixar demo" chama `POST /api/matches/{id}/download`; qualquer 4xx (incluindo
-  `422 { needs_url: true }` e `409` de demo expirada) abre o modal para colar uma URL direta
-  (`POST download { url }`) ou enviar um `.dem` via `/api/matches/upload`.
-- **Upload**: cria uma nova partida (`source: "upload"`) e navega para ela; o input aceita
-  `.dem, .dem.gz, .dem.bz2, .dem.zst` (limite ~500 MB validado no cliente).
-- **Credenciais Steam** (`/ajustes`): campos em branco não são enviados (mantêm o valor atual);
-  segredos nunca são pré-preenchidos — usamos `status.steam.api_key_set` / `auth_code_set` para os
-  placeholders "já configurado (deixe em branco para manter)".
-- **Formatação**: datas em pt-BR ("Hoje, 21:40" / "Ontem, 23:05" / "26/12, 19:44"), ADR e
-  percentuais com 1 casa (`Intl.NumberFormat('pt-BR')`), durações `m:ss`.
-- **Layout**: pensado para 1600×1000 (idêntico ao mockup) e utilizável a partir de 1280 px sem
-  rolagem horizontal; abaixo de 1120 px as colunas empilham e a página rola normalmente.
-- **Fallbacks**: imagens de mapa com `onError` (miniatura, ícone e banner do hero), thumbs de clipe
-  com gradiente + nome do mapa, vídeo com mensagem amigável, partida sem mapa usa "Partida".
+- **Routes**: `/` redirects to `/partidas`; `/partidas` without an id automatically selects the
+  most recent match and navigates to `/partidas/:id`. The route paths keep their original names
+  as stable URLs.
+- **Polling**: `GET /api/jobs?limit=50` every **1.2 s** while there is a `queued`/`running` job
+  (every 4 s when idle, to pick up jobs started outside the app and keep badges/footer fresh).
+  When an active job finishes, the app reloads matches, the selected detail, the library, the
+  status and the settings; job errors become a toast with `job.error`.
+- **Moment selection**: the "Auto (top N)" mode uses `settings.top_n`; turning it off keeps the
+  current selection and allows manual picking; individual checkboxes work as an override. Clicking
+  a timeline cell selects the round's first moment.
+- **Render**: `POST /api/matches/{id}/render` with `{ moment_ids, preset, resolution }`; every
+  returned job is tracked so completion triggers the refreshes even if it finishes between polls.
+- **EDL**: "Export EDL" buttons are `<a download>` pointing to
+  `/api/matches/{id}/edl?preset=…&moment_ids=a,b,c` (selected moments; without `moment_ids` the
+  backend uses its own default).
+- **Missing demo**: "Download demo" calls `POST /api/matches/{id}/download`; any 4xx (including
+  `422 { needs_url: true }` and the `409` for an expired demo) opens the modal to paste a direct
+  URL (`POST download { url }`) or upload a `.dem` through `/api/matches/upload`.
+- **Upload**: creates a new match (`source: "upload"`) and navigates to it; the input accepts
+  `.dem, .dem.gz, .dem.bz2, .dem.zst` (~500 MB limit validated on the client).
+- **Steam credentials** (`/ajustes`): blank fields are not sent (they keep the current value);
+  secrets are never pre-filled — we use `status.steam.api_key_set` / `auth_code_set` for the
+  "already configured (leave blank to keep)" placeholders.
+- **Formatting**: English dates ("Today, 21:40" / "Yesterday, 23:05" / "Dec 26, 19:44"), ADR and
+  percentages with 1 decimal place (`Intl.NumberFormat('en-US')`), durations `m:ss`.
+- **Layout**: designed for 1600×1000 (identical to the mockup) and usable from 1280 px without
+  horizontal scrolling; below 1120 px the columns stack and the page scrolls normally.
+- **Fallbacks**: map images with `onError` (thumbnail, icon and hero banner), clip thumbs with a
+  gradient + map name, video with a friendly message, a match without a map uses "Match".

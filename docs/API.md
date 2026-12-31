@@ -1,9 +1,9 @@
 # FragClip — API contract (v1)
 
 Backend: FastAPI on `http://127.0.0.1:8765`. Frontend (Vite dev server) proxies `/api`, `/maps` and `/files` to it.
-All JSON, UTF-8. Errors use `{"detail": "<mensagem em português>"}` with a non-2xx status.
+All JSON, UTF-8. Errors use `{"detail": "<message in English>"}` with a non-2xx status.
 Requests are answered with `403` when `Host` is a foreign domain name, or when a write (`POST`/`PUT`/`DELETE`) carries an `Origin` other than the app itself (or the Vite dev server when running from source).
-The UI language is **pt-BR**.
+The UI language is **English**.
 
 ## Static assets
 
@@ -45,6 +45,7 @@ The UI language is **pt-BR**.
 }
 ```
 - `map`, `mode`, `played_at`, `result`, `score_*`, `kills`… are `null` until the demo is downloaded and parsed (only `id`, `share_code`, `source`, `status`, `has_demo`, `moments_count`, `clips_count`, `error`, `created_at` are always present).
+- `mode` is a stored value: `"Competitivo"` (Competitive) or `"Wingman"`; the UI displays it as "Competitive" or "Wingman".
 - `status` is computed by the backend: `error` if last error; `rendered` if clips>0; `analyzed` if moments exist; `demo_ready` if demo on disk; `expired` if demo link expired; else `new`.
 - `moments_count` / `clips_count` are integers.
 
@@ -54,7 +55,7 @@ The UI language is **pt-BR**.
   "id": "m_7700123456789012345_1",
   "rank": 1,
   "score": 98,
-  "title": "ACE de AWP",
+  "title": "AWP ACE",
   "round": 17,
   "side": "attack",
   "tags": ["ACE", "CLUTCH 1v3", "AWP"],
@@ -100,7 +101,7 @@ The UI language is **pt-BR**.
   "id": "c_0001",
   "match_id": "7700123456789012345",
   "moment_id": "m_7700123456789012345_1",
-  "title": "ACE de AWP",
+  "title": "AWP ACE",
   "map": "de_mirage",
   "map_name": "Mirage",
   "player_name": "CowJuice",
@@ -122,11 +123,11 @@ The UI language is **pt-BR**.
   "id": 12,
   "type": "render | download | analyze | tools_install",
   "status": "queued | running | done | error",
-  "title": "Mirage — ACE de AWP",
+  "title": "Mirage — AWP ACE",
   "subtitle": "CS2 + HLAE · POV CowJuice · 1080p60",
   "progress": 0.62,
   "phase": "recording",
-  "message": "clip 3 de 5 · 0:19 de 0:31",
+  "message": "clip 3 of 5 · 0:19 elapsed",
   "match_id": "7700123456789012345",
   "moment_id": "m_7700123456789012345_1",
   "clip_id": "c_0001",
@@ -171,7 +172,7 @@ The UI language is **pt-BR**.
 - `POST /api/matches/code` body `{ "share_code": "CSGO-…" }` → adds a single match by share code (decoded to match id). Response `{ "match": MatchSummary }`; `400` if invalid code.
 - `POST /api/matches/upload` (multipart form field **`file`**: `.dem`, `.dem.gz`, `.dem.bz2`, `.dem.zst`, `.zip`, max ~600 MB) → saves the demo, parses metadata, adds a match (`source: "upload"`) and queues analysis. Response `{ "match": MatchSummary, "job": Job | null }` (`job` is `null` when the same demo content was already imported — dedupe by SHA-1). `400` when the file is not a valid CS2 demo, is corrupted/truncated or expands beyond 2 GB.
 
-### CS2 replays folder (fluxo sem credenciais)
+### CS2 replays folder (credential-free flow)
 - `GET /api/cs2/replays` → `{ "dir": "C:/…/Counter-Strike Global Offensive/game/csgo/replays" | null, "dir_exists": true, "demos": [{ "name": "match730_….dem", "size_bytes": 81234567, "modified_at": "2026-12-28T01:00:00Z" }] }`. Lists the demo files the CS2 client itself downloaded (Watch → Your Matches → Download), newest first. `dir_exists` is `false` when the folder was never created; `dir` is still returned when CS2 is installed.
 - `POST /api/cs2/import` body `{ "names"?: string[] }` (default: all files, newest first, max 25) → copies each demo into `data/demos` (decompressing when needed, dedupe by content hash), creates matches with `source: "cs2"` and queues analysis. Response `{ "dir": "…", "found": 2, "imported": [{ "match": MatchSummary, "job": Job }], "skipped": 1, "errors": [] }`. `404` when the CS2 replays folder does not exist.
 
@@ -180,7 +181,7 @@ The UI language is **pt-BR**.
 - `GET /api/matches/{id}` → `MatchDetail`.
 - `POST /api/matches/{id}/analyze` body `{ "steamid"?: "7656…" }` (optional featured player override) → `{ "job": Job }` (202). `404` unknown match, `409` if no demo on disk.
 - `POST /api/matches/{id}/download` body `{ "url"?: "https://…/file.dem.bz2" }` → `{ "job": Job | null, "message"?: string }`.
-  - If a demo already exists → `200 { "job": null, "message": "Demo já está disponível" }`.
+  - If a demo already exists → `200 { "job": null, "message": "Demo is already available" }`.
   - If the demo URL can't be resolved automatically and no `url` was given → `422` `{ "detail": "…", "needs_url": true }`; the UI then asks for a direct URL or upload.
   - An expired Valve link sets the match `error` to `expired` when the job runs; a failed pasted `url` never does, so the automatic download can still be tried.
 - `POST /api/matches/{id}/render` body `{ "moment_ids"?: string[], "preset"?: "clean", "resolution"?: "1080p60" }` → `{ "jobs": [Job] }` (202). Default `moment_ids` = top 5 by rank. `409` if not analyzed; `422` if no demo.
@@ -201,9 +202,9 @@ The UI language is **pt-BR**.
 ```json
 {
   "presets": [
-    { "id": "clean", "name": "Clean", "description": "Clipe cru com fade e título discreto." },
-    { "id": "flash", "name": "Flash", "description": "Clean + flash branco em cada kill." },
-    { "id": "hype", "name": "Hype", "description": "Flash, vinheta e título destacado." }
+    { "id": "clean", "name": "Clean", "description": "Raw clip with a soft fade and a discreet title. Great for sharing the moment without distractions." },
+    { "id": "flash", "name": "Flash", "description": "Clean + a quick white flash on every kill by the featured player." },
+    { "id": "hype", "name": "Hype", "description": "Stronger flash, dark vignette on the edges and a bold title — montage energy." }
   ],
   "resolutions": [
     { "id": "1080p60", "label": "1080p60", "width": 1920, "height": 1080, "fps": 60 },
@@ -218,5 +219,5 @@ The UI language is **pt-BR**.
 ## Notes for the frontend
 - Poll `GET /api/status` on mount; poll `GET /api/jobs` every 1.2 s while any job is `queued`/`running`; when a job finishes, refresh `/api/matches`, the selected match detail and `/api/library`.
 - Treat the API as source of truth; optimistic UI only for checkbox selection.
-- "Agente PC online" chip: show `Tools ok` when `status.tools.hlae.ok && status.tools.ffmpeg.ok && status.tools.cs2.ok`; otherwise "Ferramentas pendentes" (amber) → link to `/ajustes`.
-- All user-facing strings in **pt-BR**.
+- "PC agent online" chip: show `Tools ok` when `status.tools.hlae.ok && status.tools.ffmpeg.ok && status.tools.cs2.ok`; otherwise "Tools pending" (amber) → link to `/ajustes`.
+- All user-facing strings in **English**.
