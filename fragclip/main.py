@@ -11,12 +11,14 @@ from typing import Any
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, db, instance, maps, security
-from .services import analysis, demo_io, edl, ingest, jobs, matches, render, steam, tools
+from .services import (
+    analysis, demo_io, edl, ingest, jobs, matches, recent_matches, render, steam, steam_auth, tools, valve_gc,
+)
 from .sharecode import InvalidShareCode, decode_share_code
 
 MAX_UPLOAD_BYTES = 600 * 1024 * 1024
@@ -51,6 +53,12 @@ class CredentialsIn(BaseModel):
     steamid: str | None = None
     auth_code: str | None = None
     known_share_code: str | None = None
+
+
+class SyncSetupIn(BaseModel):
+    api_key: str | None = None
+    auth_code: str | None = None
+    match_token: str | None = None
 
 
 class CodeIn(BaseModel):
@@ -118,13 +126,110 @@ def api_put_credentials(body: CredentialsIn) -> dict[str, Any]:
     return {"steam": status}
 
 
+# --------------------------------------------------------------------------- #
+# Steam sign-in (OpenID 2.0). The browser goes to Steam's own page; FragClip
+# never sees the password. The callback is a cross-site top-level GET with its
+# own Host check (middleware) and a one-time state bound to an HttpOnly cookie.
+# --------------------------------------------------------------------------- #
+@app.get("/api/steam/login")
+def api_steam_login() -> RedirectResponse:
+    url, state, max_age = steam_auth.create_login()
+    response = RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
+    response.set_cookie(
+        steam_auth.STATE_COOKIE, state, max_age=max_age, path=steam_auth.COOKIE_PATH,
+        httponly=True, samesite="lax",
+    )
+    return response
+
+
+@app.get("/api/steam/login/callback")
+def api_steam_login_callback(request: Request) -> RedirectResponse:
+    # Never log request.url / the query string: it carries the OpenID assertion.
+    target = steam_auth.handle_callback(
+        list(request.query_params.multi_items()), request.cookies.get(steam_auth.STATE_COOKIE),
+    )
+    response = RedirectResponse(
+        target, status_code=303,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+    response.delete_cookie(steam_auth.STATE_COOKIE, path=steam_auth.COOKIE_PATH)
+    return response
+
+
+@app.post("/api/steam/logout")
+def api_steam_logout() -> dict[str, Any]:
+    steam_auth.sign_out()
+    return {"user": steam.user_profile()}
+
+
+def _filled(value: str | None) -> str:
+    return "".join(str(value or "").split())
+
+
+def _pick_secret(value: str | None, saved: str | None) -> str:
+    if value is not None and _filled(value):
+        return value
+    return saved or ""
+
+
+@app.post("/api/steam/sync-setup")
+def api_steam_sync_setup(body: SyncSetupIn) -> Any:
+    """Optional guided step: test the sync codes with one request, then save them for the signed-in account."""
+    user = steam_auth.current_user()
+    steamid = user["steamid"] if user["signed_in"] else None
+    if not steamid:
+        raise HTTPException(
+            status_code=400,
+            detail="Sign in through Steam first — the match history sync uses your signed-in SteamID64.",
+        )
+    creds = config.load_credentials()
+    saved_for_user = creds.get("steamid") == steamid
+    # Blank fields keep the value saved for this same account (so one broken code can be replaced alone).
+    api_key = _pick_secret(body.api_key, creds.get("api_key") if saved_for_user else "")
+    auth_code = _pick_secret(body.auth_code, creds.get("auth_code") if saved_for_user else "")
+    match_token = _pick_secret(body.match_token, creds.get("known_share_code") if saved_for_user else "")
+    try:
+        tested = steam.test_sync_setup(steamid, api_key, auth_code, match_token)
+    except steam.SyncSetupError as exc:
+        content: dict[str, Any] = {"detail": str(exc), "code": exc.code}
+        if exc.field:
+            content["field"] = exc.field
+        return JSONResponse(status_code=exc.status, content=content)
+    status = steam.save_sync_setup(steamid, tested["api_key"], tested["auth_code"], tested["known_share_code"])
+    return {"steam": status}
+
+
+@app.delete("/api/steam/credentials")
+def api_delete_credentials() -> dict[str, Any]:
+    """Remove the saved API key, Auth Code, match token and cursor."""
+    return {"steam": steam.clear_credentials()}
+
+
+@app.post("/api/steam/recent-matches")
+def api_steam_recent_matches() -> Any:
+    try:
+        result = recent_matches.find_recent_matches()
+    except valve_gc.RecentMatchesError as exc:
+        return JSONResponse(
+            status_code=exc.status,
+            content={"detail": str(exc), "code": exc.code, **exc.extra},
+        )
+    return result
+
+
 @app.post("/api/steam/sync")
 def api_steam_sync() -> dict[str, Any]:
     creds = config.load_credentials()
     if not config.steam_configured(creds):
         raise HTTPException(
             status_code=400,
-            detail="Steam credentials are incomplete. Fill in the API key, SteamID64 and Auth Code in Settings.",
+            detail="Steam sync credentials are incomplete. Add the API key, Authentication code and match token in Settings.",
+        )
+    user = steam_auth.current_user()
+    if user["signed_in"] and creds.get("steamid") and creds["steamid"] != user["steamid"]:
+        raise HTTPException(
+            status_code=400,
+            detail="The saved sync codes belong to another Steam account. Remove them in Settings → Sync codes and set them up again.",
         )
     try:
         codes = steam.sync_share_codes()

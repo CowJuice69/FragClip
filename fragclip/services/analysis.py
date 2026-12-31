@@ -12,7 +12,7 @@ from demoparser2 import DemoParser
 
 from .. import config, db
 from .. import maps as maps_mod
-from . import scoring
+from . import scoring, steam
 
 TICKRATE = 64.0
 KILL_GAP_SECONDS = 15.0
@@ -637,7 +637,7 @@ def analyze_match(match_id: str, *, steamid: str | None = None) -> dict[str, Any
     if not row["demo_path"] or not Path(row["demo_path"]).is_file():
         raise AnalysisError("This match's demo is not available on disk yet.")
     settings = config.load_settings()
-    target = (steamid or config.load_credentials().get("steamid") or "").strip() or None
+    target = (steamid or steam.effective_steamid() or "").strip() or None
     # an upload may already be configured for another steamid; keep override only when it exists in the demo
     result = analyze_demo(
         Path(row["demo_path"]),

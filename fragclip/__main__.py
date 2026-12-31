@@ -17,7 +17,8 @@ def main() -> None:
     print(f"  data:   {config.DATA_DIR}")
     print(f"  config: {config.CONFIG_DIR}")
     print(f"  open:   http://{config.HOST}:{config.PORT}/")
-    uvicorn.run("fragclip.main:app", host=config.HOST, port=config.PORT, log_level="info")
+    # access_log off: request lines can contain query strings (e.g. the Steam OpenID callback)
+    uvicorn.run("fragclip.main:app", host=config.HOST, port=config.PORT, log_level="info", access_log=False)
 
 
 if __name__ == "__main__":

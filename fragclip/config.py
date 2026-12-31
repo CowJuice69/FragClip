@@ -73,6 +73,9 @@ PORT = int(os.environ.get("FRAGCLIP_PORT", "8765"))
 PRESET_IDS = ("clean", "flash", "hype")
 RESOLUTION_IDS = ("1080p60", "720p60")
 
+# Non-secret state.json keys (the Steam sign-in identity: SteamID + public name/avatar).
+STEAM_SIGNIN_KEY = "steam_signin"
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "default_preset": "clean",
     "default_resolution": "1080p60",

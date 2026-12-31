@@ -105,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         host = config.HOST = args.host or config.HOST
         preferred = args.port or config.PORT
         port = pick_port(host, preferred)
+        config.PORT = port  # Steam sign-in builds return_to/realm from the port actually in use
         display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
         url = f"http://{display_host}:{port}/"
         if port != preferred:
