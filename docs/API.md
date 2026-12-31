@@ -3,6 +3,8 @@
 Backend: FastAPI on `http://127.0.0.1:8765`. Frontend (Vite dev server) proxies `/api`, `/maps` and `/files` to it.
 All JSON, UTF-8. Errors use `{"detail": "<message in English>"}` with a non-2xx status.
 Requests are answered with `403` when `Host` is a foreign domain name, or when a write (`POST`/`PUT`/`DELETE`) carries an `Origin` other than the app itself (or the Vite dev server when running from source).
+The Steam sign-in callback (`GET /api/steam/login/callback`) is a cross-site **top-level GET** from Steam: it passes the same `Host` check (no wider exception) and its query string is never logged or echoed back. The app redirects only to fixed local paths.
+Steam sign-in is optional; FragClip never sees the user's password.
 The UI language is **English**.
 
 ## Static assets
@@ -145,12 +147,14 @@ The UI language is **English**.
 ```json
 {
   "version": "0.1.0",
-  "user": { "steamid": "7656119…" | null, "name": "CowJuice" | null, "avatar": null },
+  "user": { "steamid": "7656119…" | null, "name": "CowJuice" | null, "avatar": "https://avatars.steamstatic.com/…" | null, "signed_in": true },
   "steam": {
     "configured": true,
     "api_key_set": true, "auth_code_set": true, "steamid": "7656119…",
     "known_share_code": "CSGO-…" | null, "cursor": "CSGO-…" | null,
-    "last_sync_at": "…" | null, "error": null
+    "last_sync_at": "…" | null, "error": null,
+    "error_code": null, "error_field": null,
+    "suggested_share_code": "CSGO-…" | null
   },
   "tools": {
     "cs2": { "ok": true, "path": "C:/…/cs2.exe", "version": "14152" },
@@ -164,11 +168,27 @@ The UI language is **English**.
   "stats": { "matches": 12, "demos": 3, "clips": 5 }
 }
 ```
-`configured` = api_key + auth_code + steamid all present.
+`configured` = api_key + auth_code + steamid all present. `error_code` / `error_field` describe the last sync failure: `code` ∈ `wrong_share_code | wrong_api_key | wrong_auth_code | steam_unavailable` and `field` ∈ `match_token | auth_code | api_key | null` (null when Steam's answer cannot tell which code is wrong). `suggested_share_code` is the oldest share code derived from the recent matches already found for the signed-in account (used to prefill the optional sync "Match token"); it is `null` when signed out or when the record belongs to another account.
 
-### Steam credentials & sync
-- `PUT /api/steam/credentials` body `{ "api_key"?: string, "steamid"?: string, "auth_code"?: string, "known_share_code"?: string }` → only provided fields are updated; empty string clears the field. Returns `{ "steam": {…same as status.steam…} }`. Secrets are never returned.
-- `POST /api/steam/sync` → walks the share-code chain and adds new matches. Response `{ "added": 2, "total": 2, "matches": [MatchSummary] }`. `400` with `detail` if credentials missing; `502` on Steam API error (detail explains).
+### Steam sign-in (OpenID 2.0) & recent matches
+FragClip never receives the Steam password: the browser goes to `https://steamcommunity.com/openid/login` and comes back to the loopback callback. Sign-in stores only the SteamID64 plus the public profile name/avatar (`state.json` → `steam_signin`).
+- `GET /api/steam/login` → `302` to Steam (`checkid_setup`). `openid.return_to` and `openid.realm` are built from the app's own loopback host and port (never from request headers; `return_to = http://<loopback>:<port>/api/steam/login/callback?state=<state>`). Sets the one-time `fragclip_steam_state` cookie: `HttpOnly; SameSite=Lax; Path=/api/steam; Max-Age=600`.
+- `GET /api/steam/login/callback?state=…&openid.*` → validates `openid.mode=id_res`, `op_endpoint`, `return_to` (exact, including state), `claimed_id == identity` matching `https?://steamcommunity.com/openid/id/<17 digits>`, the required fields in `openid.signed`, nonce freshness/non-reuse and consumes the one-time state (bound to the cookie); then POSTs all `openid.*` fields back to Steam with `openid.mode=check_authentication` and requires the exact line `is_valid:true`. On success fetches the public profile `https://steamcommunity.com/profiles/<id>/?xml=1` (size-limited, DTD/entity declarations rejected, https avatars from Steam hosts only; failures still sign in with the SteamID alone). Always answers with a fixed local redirect: `303 /partidas?steam=connected` or `303 /partidas?steam_error=<code>` with `code` ∈ `state | expired | browser | cancelled | openid | nonce | verify | network`. Clears the state cookie.
+- `POST /api/steam/logout` → clears the stored SteamID, name and avatar; matches and clips are kept. Response `{ "user": UserStatus }`.
+- `UserStatus`: `{ "steamid": string|null, "name": string|null, "avatar": string|null, "signed_in": boolean }`.
+- `POST /api/steam/recent-matches` (requires sign-in; Steam running and CS2 closed) → asks `boiler-writter` (started with only an output path) for `CMsgGCCStrike15_v2_MatchList` of the Steam client account, adds the matches **without downloading demos** and returns:
+```json
+{ "added": 2, "already_known": 1, "skipped": 0, "expired": 1, "total": 4, "matches": [MatchSummary] }
+```
+  - Each new match stores match id, date (`played_at`), map when available, demo URL (only `http(s)` on `replay*.valve.net`), and a share code derived from match id + reservation id + tv port; `source: "steam"`, `has_demo: false`. Existing matches are deduplicated by id (missing metadata is filled in). `expired` counts added matches without a usable demo link.
+  - The response `matches` are the added ones. Errors: `{ "detail": "…", "code": "…" }` — `400 not_signed_in`; `404 no_recent_matches`; `409 account_mismatch` (the Game Coordinator answered for another account; nothing is added; also includes `steam_client_steamid`); `422 steam_closed | cs2_open | steam_restart | steam_offline | gc_unreachable | boiler_error | empty`; `502 invalid_response`. Nothing is downloaded until the user clicks **Download demo** on a match.
+
+### Steam credentials & guided full-history sync
+- `POST /api/steam/sync-setup` body `{ "api_key"?: string, "auth_code"?: string, "match_token"?: string }` (optional fields; whitespace in pasted text is ignored) → for the signed-in account only; the SteamID64 is never sent. Blank fields reuse the value already saved for the same signed-in account (so one broken code can be replaced alone). Tests the codes with **one** `GetNextMatchSharingCode` request (on `403`, one extra key-only `GetPlayerSummaries` request distinguishes a bad API key from a bad Authentication code); saves to the local credentials file and resets the cursor only on success. Response `200 { "steam": SteamStatus }` (secrets are never returned). Errors `{ "detail", "code", "field"? }`: `400` not signed in; `422 invalid_api_key | invalid_auth_code | invalid_share_code` (with `field` ∈ `api_key | auth_code | match_token`); `422 wrong_api_key | wrong_auth_code | wrong_share_code` (with `field`); `502 steam_unavailable` (no `field`; when a `403` cannot be attributed the detail says so instead of guessing).
+- `DELETE /api/steam/credentials` ("Remove codes") → clears API key, Auth Code, match token, SteamID64 and cursor; response `{ "steam": SteamStatus }`. Signed-in identity is kept.
+- `PUT /api/steam/credentials` body `{ "api_key"?: string, "steamid"?: string, "auth_code"?: string, "known_share_code"?: string }` → manual/advanced update (only provided fields change; empty string clears). Changing `steamid` clears the old account's Auth Code, starting share code and cursor. Returns `{ "steam": {…same as status.steam…} }`. Secrets are never returned.
+- `POST /api/steam/sync` → walks the share-code chain from the cursor/match token and adds new matches (deduplicated by match id). Response `{ "added": 2, "total": 2, "matches": [MatchSummary] }`. `400` if not configured or the saved codes belong to another account; `502` on a sync error (`detail` explains; `status.steam.error_code` / `error_field` point at the field to update; matches already found are kept and nothing retries automatically).
+- Signing in as another account clears the previous account's API key, Authentication code, match token, cursor and recent-match suggestion.
 - `POST /api/matches/code` body `{ "share_code": "CSGO-…" }` → adds a single match by share code (decoded to match id). Response `{ "match": MatchSummary }`; `400` if invalid code.
 - `POST /api/matches/upload` (multipart form field **`file`**: `.dem`, `.dem.gz`, `.dem.bz2`, `.dem.zst`, `.zip`, max ~600 MB) → saves the demo, parses metadata, adds a match (`source: "upload"`) and queues analysis. Response `{ "match": MatchSummary, "job": Job | null }` (`job` is `null` when the same demo content was already imported — dedupe by SHA-1). `400` when the file is not a valid CS2 demo, is corrupted/truncated or expands beyond 2 GB.
 

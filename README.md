@@ -2,13 +2,13 @@
 
 <h1><img src="web/public/favicon.svg" alt="" width="40"> FragClip</h1>
 
-### Turn your CS2 demos into POV clips with the real HUD — free, on your own PC and without login.
+### Turn your CS2 demos into POV clips with the real HUD — free, on your own PC. Steam sign-in is optional; FragClip never sees your password.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff8a2a?style=for-the-badge)](LICENSE)
 [![Version](https://img.shields.io/badge/version-0.1.0-ff8a2a?style=for-the-badge)](#get-started)
 [![CI](https://img.shields.io/github/actions/workflow/status/CowJuice69/FragClip/ci.yml?branch=master&style=for-the-badge&label=CI)](https://github.com/CowJuice69/FragClip/actions/workflows/ci.yml)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-2f81f7?style=for-the-badge&logo=windows11&logoColor=white)](#get-started)
-[![No account · no cloud](https://img.shields.io/badge/no%20account%20%C2%B7%20no%20cloud-100%25%20local-2f81f7?style=for-the-badge)](#privacy)
+[![No telemetry · 100% local](https://img.shields.io/badge/no%20telemetry%20%C2%B7%20100%25%20local-2f81f7?style=for-the-badge)](#privacy)
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/cowjuice69)
 
 <img src="docs/screenshots/matches.png" alt="FragClip Matches screen: match list, detected moments, round timeline and the Generate highlights button" width="900">
@@ -24,21 +24,24 @@ Everything runs on your computer, through a local web UI at `http://127.0.0.1:87
 
 - 🎯 **Automatic moments** — FragClip analyzes the demo and scores every play; you pick the best ones or leave it on **Auto (top 5)**.
 - 🎬 **POV clips with the real HUD** — CS2 is launched through **HLAE** on a separate, isolated desktop, and **FFmpeg** assembles the final video with title, fades and effects.
-- 📥 **Hassle-free demos** — import from CS2, drag and drop a `.dem` or paste a **share code**. No option asks for a login or password.
+- 🔐 **Steam sign-in (optional)** — sign in on Steam's own page and click **Find my recent matches** to list your latest Valve Matchmaking matches without any key or code, then download only the demos you want. FragClip never sees your password and only receives your public SteamID (plus public name and avatar).
+- 📥 **Hassle-free demos** — without signing in you can still import from CS2, drag and drop a `.dem` or paste a **share code**. An optional guided step (**Keep my full match history in sync**) adds older matches on demand.
 - 🎨 **Three clip styles** — `Clean`, `Flash` and `Hype`, in 1080p60 or 720p60.
 - 🗂️ **Everything organized** — render queue, library with a built-in player, round timeline, team stats and EDL export.
-- 🔒 **100% local** — no account, no subscription and no telemetry.
+- 🔒 **100% local** — no cloud, no subscription and no telemetry.
 
 > **Status (v0.1.0):** MVP in development. Demo analysis and the UI already work; automatic recording through CS2 + HLAE is still being validated against demos from the current CS2 build. See the details in [For developers](#dev).
 
 <a name="get-started"></a>
 ## 🚀 Get started in 4 steps
 
-> **Requirements:** Windows 10/11 x64 · dedicated GPU (tested on AMD RX 7600) · CS2 installed through Steam. Steam must be running to render and to download demos by share code — FragClip never asks for your password, API key or Auth Code.
+> **Requirements:** Windows 10/11 x64 · dedicated GPU (tested on AMD RX 7600) · CS2 installed through Steam. Steam must be running to render, and to list recent matches or download demos through the Game Coordinator (with CS2 closed). Steam sign-in is optional; FragClip never sees your password. API keys and Authentication codes are optional, entered by you for the full-history sync, and stored only on this PC.
 
 1. **Open the app from source.** The portable version (`FragClip.exe`, nothing to install) **is coming soon**. For now, download this repository and follow **Run from source** in [For developers](#dev) — it takes a few commands, with Python 3.12+ and Node.js 20+. The browser opens at `http://127.0.0.1:8765` (if the port is busy, the app uses the next free one; if FragClip is already open, it just reopens the page). Your data — demos, clips and database — lives in `data\`, inside the project folder.
 2. **Install the tools once.** In **Settings → Tools**, click **Install tools**. FragClip downloads HLAE, FFmpeg and the CS2 plugin from the official sources into `data\tools\`.
-3. **Bring in a demo.** In **Matches**, pick one of the options — they all work without credentials:
+3. **Bring in a demo.** In **Matches**, pick one of the options:
+    - **Sign in through Steam → Find my recent matches** — the browser goes to Steam's own page; after you sign in, click **Find my recent matches** (Steam running, CS2 closed). Your latest Valve Matchmaking matches are listed without typing any key or code; open a match and click **Download demo**. Nothing is downloaded until you choose.
+    - **Keep my full match history in sync (optional)** — in **Settings → Sync codes**, add a **Match token**, an **Authentication code** and a **Steam Web API key** (each with a link to the official Steam page and a "Where to look" example; the Match token is prefilled with the oldest one from your recent matches). FragClip tests them with one Steam request before saving, then walks older matches on demand. Not needed for **Find my recent matches**.
     - **Import from CS2** — download the demo in-game under **Watch → Your Matches → Download** and click **Import from CS2**.
     - **Upload demo** — drag and drop a `.dem` (or `.dem.gz`, `.bz2`, `.zst`, `.zip`) onto the screen, or click **Upload demo**.
     - **Paste share code** — add the match with the `CSGO-…` code and, on the match screen, click **Download demo** with Steam running and CS2 closed. FragClip resolves the link through the Game Coordinator using the local Steam session.
@@ -66,33 +69,36 @@ The default output is **1080p60** (also available in **720p60**). The **Stats** 
 <a name="privacy"></a>
 ## 🔒 Privacy and network
 
-FragClip runs entirely on your machine and **sends no data to any server of ours** (there is no telemetry). The only network connections are:
+FragClip runs entirely on your machine and **sends no data to any server of ours** (there is no telemetry). Steam sign-in is optional; FragClip never sees your password. The only network connections are:
 
 | When | Destination |
 |---|---|
-| Sync matches (optional) | `api.steampowered.com` (share codes) and `steamcommunity.com` (profile) |
-| Resolve demo by share code | Steam Game Coordinator via `boiler-writter` (local session) + `replay*.valve.net` |
-| Install tools | GitHub (`advancedfx/advancedfx`, `akiver/boiler-writter`), `gyan.dev`/GitHub (FFmpeg) and `raw.githubusercontent.com` (CS2 plugin) |
+| Sign in through Steam (optional) | `steamcommunity.com` (OpenID 2.0 `login` / `check_authentication` and the public profile `profiles/<id>/?xml=1`) |
+| Find my recent matches (signed in, on click) | Steam Game Coordinator via `boiler-writter` (local session); no Web API key is used |
+| Full-history sync (optional, on click) | `api.steampowered.com` (`ICSGOPlayers_730/GetNextMatchSharingCode`; `ISteamUser/GetPlayerSummaries` only to tell a rejected API key from a rejected Authentication code) and `steamcommunity.com` (profile after a sync) |
+| Download demo | `replay*.valve.net` (includes resolving the demo by share code through the Game Coordinator via `boiler-writter`) |
+| Install tools | GitHub (`advancedfx/advancedfx`, `akiver/boiler-writter`), `gyan.dev`/GitHub (FFmpeg), `raw.githubusercontent.com` (CS2 plugin) and `api.github.com` (HLAE release check) |
 
-Optional credentials (API key, Auth Code) live only in `config/credentials.local.json` (or `credentials.local.json` in the portable build's data folder) and are never returned by the API.
+**What is stored where:** signing in stores only your SteamID64 plus the public profile name and avatar (`data/state.json`). Optional sync codes (Steam Web API key, Authentication code, match token) live only in `config/credentials.local.json` (or `credentials.local.json` in the portable build's config folder), are never returned by the API, never logged, and are masked in the UI after saving. If you sign in with another account, the previous account's codes and cursor are discarded.
 
 <details>
-<summary><b>🔄 I want automatic Steam sync (optional)</b></summary>
+<summary><b>🔄 I want my full match history in sync (optional)</b></summary>
 
 <br>
 
-Without configuring anything, you can already use **Import from CS2**, **Upload demo** or **Paste share code**. Automatic sync lets FragClip fetch new Valve Matchmaking matches on its own.
+Without any codes, after signing in you can use **Find my recent matches** to list the latest Valve Matchmaking matches of the Steam client account. That already covers most use — the codes below are only for walking older matches on demand.
 
-In **Settings → Automatic sync (Steam)** (or by editing `config/credentials.local.json`, which is not committed to git):
+**Guided step (recommended):** in **Settings → Sync codes** (**Keep my full match history in sync**), paste:
 
 | Field | Where to get it |
 |---|---|
-| `api_key` | https://steamcommunity.com/dev/apikey |
-| `steamid` | your SteamID64 (17 digits) |
-| `auth_code` | Steam Help → "Access to Your Match History" → Authentication Code (`AAAA-AAAAA-AAAA`) |
-| `known_share_code` | a recent share code of yours (`CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), from the same page or from Watch → Your Matches in CS2 |
+| **Match token** | One share code of a match you played (`CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`). Prefilled with the oldest token from your recent matches; replace it with an older one to go further back. |
+| **Authentication code** | Steam Help → *Access to Your Match History* (`AAAA-AAAAA-AAAA`), at https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128 |
+| **Steam Web API key** | https://steamcommunity.com/dev/apikey (this Steam endpoint requires a key) |
 
-**How it works:** the Steam Web API has no "list matches" call for CS2. The only endpoint is `ICSGOPlayers_730/GetNextMatchSharingCode`, which returns **the next share code** after a known share code (`knowncode`) using the `auth_code`. FragClip walks that chain forward, stores the cursor and adds the new matches.
+Your SteamID64 comes from the sign-in, so you never type it. FragClip tests the codes with **one** Steam request before saving and shows distinct errors for a wrong API key, a wrong Authentication code, a wrong Match token, or Steam being unavailable. **Remove codes** clears them again. The manual fields (including SteamID64) remain under **Settings → Advanced**.
+
+**How it works:** the Steam Web API has no "list matches" call for CS2. The only endpoint is `ICSGOPlayers_730/GetNextMatchSharingCode`, which returns **the next share code** after a known share code (`knowncode`) using the `auth_code`. FragClip walks that chain forward, stores the cursor and adds the new matches (deduplicated against the ones already in your list).
 
 </details>
 
@@ -101,6 +107,9 @@ In **Settings → Automatic sync (Steam)** (or by editing `config/credentials.lo
 
 **Windows SmartScreen says the app is not recognized.**
 `FragClip.exe` is not digitally signed yet. Click **More info → Run anyway**.
+
+**Find my recent matches says it cannot find anything.**
+Check that Steam is running and logged in, and that CS2 is closed (the Game Coordinator only accepts one connection). If Steam is logged in to a different account than the one you signed in with, FragClip warns you and adds nothing — sign in with that account, or switch accounts in Steam. Matches appear without downloading anything; open one and click **Download demo** to fetch the demo (Valve keeps demo links for about 1 month, so old matches may show **Demo expired**).
 
 **I can't download the demo by share code.**
 Check that Steam is running, CS2 is closed and the account owns CS2. The download uses the Game Coordinator via `boiler-writter` (the local Steam session). If it can't resolve automatically, the app offers to take a direct URL or upload the `.dem` file. Valve demo links expire after about 1 month.
@@ -118,7 +127,7 @@ This can happen rarely; the final clip is still generated without audio. Worth c
 In `data\`, inside the project folder (or next to `FragClip.exe` in the portable build) — demos, clips in `data\clips\`, database in `data\app.db` and logs in `data\logs\`. If the executable's folder is not writable, the app uses `%LOCALAPPDATA%\FragClip\`.
 
 **Do I need a Steam account, API key or Auth Code?**
-No. The normal flow (**Import from CS2**, **Upload demo** and **Paste share code**) asks for no credentials. Automatic sync with Valve is optional — see [Privacy and network](#privacy) above.
+No. Steam sign-in is optional; FragClip never sees your password. **Import from CS2**, **Upload demo** and **Paste share code** ask for no credentials at all. Signing in through Steam (on Steam's own page) is what enables **Find my recent matches** without any key or code. The API key, Authentication code and match token are only needed for the optional full-history sync — see [Privacy and network](#privacy) above.
 
 **Does it only work with Valve matches?**
 Yes, in the automatic flow (Premier/Competitive/Wingman via share code). For FACEIT, ESEA or other platforms, upload the `.dem` manually. The POV is the featured player: the configured SteamID (if credentials exist) or the match's top fragger.
@@ -128,7 +137,9 @@ CS2 is always launched with `-insecure` and an isolated profile (`data/cs2-cfg`)
 
 ## 🧱 Known limitations (v0.1.0)
 
-- Valve matchmaking only in the share-code flow. FACEIT/ESEA can be used by uploading the `.dem`/`.gz` manually.
+- Valve matchmaking only. FACEIT/ESEA can be used by uploading the `.dem`/`.gz` manually.
+- Steam sign-in lists the recent matches of the Steam account logged in to the local Steam client (the Game Coordinator limit); older matches need the optional full-history sync with codes. Nothing is fetched in the background: **Find my recent matches** and **Sync** run only when you click. Demos are never downloaded automatically.
+- If the Steam client is logged in to a different account than the signed-in one, recent matches are not added (FragClip warns instead of mixing accounts).
 - Detected moments: 2+ kills by the featured player in the same round (clustered with up to 15 s between them) or any won 1vN clutch.
 - The render records only the featured player's POV — no camera switching, slow motion, vertical 9:16 or music. The EDL already includes those fields for future evolution.
 - The portable executable is not digitally signed (SmartScreen may ask for confirmation).
@@ -196,8 +207,10 @@ fragclip/                 Python backend (FastAPI + job worker)
   config.py, db.py        paths (portable/dev), settings, local credentials, SQLite
   sharecode.py            share code encode/decode (base57)
   services/
-    steam.py              share-code walk (GetNextMatchSharingCode)
-    valve_gc.py           boiler-writter + GC protobuf parse (demo URL)
+    steam_auth.py         Steam sign-in (OpenID 2.0) + safe public profile XML + sign-out
+    recent_matches.py     keyless recent matches: parse, dedupe, account check, suggested match token
+    steam.py              share-code walk (GetNextMatchSharingCode) + guided sync setup test/save
+    valve_gc.py           boiler-writter + GC protobuf parse (demo URL, recent match list)
     demo_io.py            download, compression detection and extraction
     ingest.py             import demos (upload / CS2 replays folder), dedupe by hash
     analysis.py           demoparser2 → rounds, stats, moments
@@ -220,7 +233,7 @@ scripts/
   fetch_map_assets.py     download/convert the map thumbnails
 FragClip.spec             PyInstaller spec (onedir)
 .github/workflows/        ci.yml (tests + build) and release.yml (v* tag → GitHub Release)
-tests/                    pytest (share code, scoring, EDL, actions, GC, API, launcher…)
+tests/                    pytest (share code, scoring, EDL, actions, GC, Steam sign-in, recent matches, sync setup, API, launcher…)
 data/                     runtime, git-ignored (demos, clips, tools, app.db, logs)
 config/                   credentials.local.json and settings.local.json (git-ignored)
 ```
@@ -264,6 +277,9 @@ share codes (Steam Web API) ──► matches (SQLite)
 | Demo analysis (`demoparser2`) | ✅ validated on real demos (73 and 26 rounds, 6 s for 644 MB) |
 | API + frontend (Matches, moments, timeline, EDL, Settings, Queue, Library) | ✅ tested in a headless browser against the real backend |
 | Credential-free flow (Paste share code, Import from CS2, drag/drop `.dem`) | ✅ API tested (pytest) and UI verified in a headless browser; replay import covered by a test with a simulated folder |
+| Steam sign-in (OpenID 2.0) | ⚠️ implemented and covered by unit tests with mocked Steam HTTP (state cookie, forged `claimed_id`, wrong endpoint/return_to, missing/expired/reused state, missing cookie, reused/stale nonce, `is_valid:false`, network failure, unsigned fields, malicious profile XML, sign-out, account change). **Not yet exercised against a real Steam account** in this environment |
+| Find my recent matches (keyless, `boiler-writter`) | ⚠️ implemented and covered by tests with a fake boiler executable and protobuf fixtures (metadata, share code derivation, Valve replay host validation, dedupe, account mismatch, every boiler exit code, demo expired on download). **Not yet run against a real Steam client/account** here |
+| Keep my full match history in sync (optional guided step) | ⚠️ implemented and covered by unit tests with mocked Steam Web API (one-request test, whitespace handling, wrong key / wrong Authentication code / wrong Match token / Steam unavailable, saved values masked, Remove codes, sync failure badges). **Not yet run against the live Steam Web API** here |
 | HLAE/FFmpeg/plugin installation | ✅ via `POST /api/tools/install` (HLAE v2.194.0, FFmpeg 9.1, CSDM plugin) |
 | Demo resolution via GC (`boiler-writter`) | ✅ ran and talked to the GC; the tested account had no recent matches on the GC |
 | Separate desktop launcher (headless) | ✅ CS2 starts and renders off the desktop (tested with a simple command and with CS2+HLAE) |
