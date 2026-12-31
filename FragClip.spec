@@ -14,6 +14,8 @@ ROOT = Path(SPECPATH)
 datas = [
     (str(ROOT / "web" / "dist"), "web/dist"),
     (str(ROOT / "fragclip" / "data" / "maps.json"), "fragclip/data"),
+    # Copied outside the app folder by the updater to swap the program files after exit.
+    (str(ROOT / "fragclip" / "update_helper.ps1"), "fragclip"),
 ]
 binaries = []
 hiddenimports = collect_submodules("uvicorn") + collect_submodules("fragclip")

@@ -21,6 +21,7 @@ import winreg
 import zipfile
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urljoin
 
 import httpx
 
@@ -52,24 +53,73 @@ class ToolError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # helpers
 # --------------------------------------------------------------------------- #
-def http_download(url: str, dest: Path, progress: ProgressCb = None, timeout: float = 600.0) -> None:
+def http_download(
+    url: str,
+    dest: Path,
+    progress: ProgressCb = None,
+    timeout: float = 600.0,
+    *,
+    headers: dict[str, str] | None = None,
+    max_bytes: int | None = None,
+    allow_url: Callable[[str], bool] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    max_redirects: int = 5,
+) -> None:
+    """Download ``url`` to ``dest`` through a ``.part`` file.
+
+    Optional guards used by the updater: ``headers`` overrides the User-Agent,
+    ``max_bytes`` aborts oversized files, ``should_cancel`` aborts between chunks
+    and ``allow_url`` checks every redirect hop against an allowlist.
+    """
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(connect=30.0, read=timeout, write=60.0, pool=30.0)) as http:
-        with http.stream("GET", url, headers={"User-Agent": "FragClip/0.1"}) as resp:
-            resp.raise_for_status()
-            total = int(resp.headers.get("content-length") or 0)
-            done = 0
-            with open(tmp, "wb") as fh:
-                for chunk in resp.iter_bytes(1 << 18):
-                    fh.write(chunk)
-                    done += len(chunk)
-                    if progress and total:
-                        try:
-                            progress(min(1.0, done / total))
-                        except Exception:  # noqa: BLE001 - progress callbacks must not break downloads
-                            pass
-    os.replace(tmp, dest)
+    req_headers = {"User-Agent": "FragClip/0.1"}
+    if headers:
+        req_headers.update(headers)
+    try:
+        with httpx.Client(
+            follow_redirects=allow_url is None,
+            timeout=httpx.Timeout(connect=30.0, read=timeout, write=60.0, pool=30.0),
+        ) as http:
+            current = url
+            hops = 0
+            while True:
+                with http.stream("GET", current, headers=req_headers) as resp:
+                    if allow_url is not None and resp.is_redirect:
+                        location = resp.headers.get("location")
+                        hops += 1
+                        if not location or hops > max_redirects:
+                            raise ToolError("Too many or invalid redirects.")
+                        current = urljoin(current, location)
+                        if not allow_url(current):
+                            raise ToolError("Refused a redirect to an untrusted host.")
+                        continue
+                    resp.raise_for_status()
+                    total = int(resp.headers.get("content-length") or 0)
+                    if max_bytes is not None and total > max_bytes:
+                        raise ToolError("The file is larger than the allowed size limit.")
+                    done = 0
+                    with open(tmp, "wb") as fh:
+                        for chunk in resp.iter_bytes(1 << 18):
+                            if should_cancel is not None and should_cancel():
+                                raise ToolError("cancelled")
+                            fh.write(chunk)
+                            done += len(chunk)
+                            if max_bytes is not None and done > max_bytes:
+                                raise ToolError("The file is larger than the allowed size limit.")
+                            if progress and total:
+                                try:
+                                    progress(min(1.0, done / total))
+                                except Exception:  # noqa: BLE001 - progress callbacks must not break downloads
+                                    pass
+                    break
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def check_zip(zip_path: Path) -> None:

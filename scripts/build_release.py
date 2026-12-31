@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -130,6 +131,24 @@ def write_quickstart(exe_dir: Path) -> None:
     (exe_dir / "README.txt").write_text(QUICKSTART, encoding="utf-8")
 
 
+UPDATE_MANIFEST = "update-manifest.json"
+
+
+def write_update_manifest(exe_dir: Path, ver: str) -> None:
+    """Describe the release for the in-app updater: version plus the exact program entries.
+
+    The in-app swap replaces only these top-level entries. User data (data/, config/, logs/,
+    demos/, clips/, work/) is never listed, so an update can never touch it.
+    """
+    skip = {name.lower() for name in SKIP_TOP} | {"__pycache__", UPDATE_MANIFEST.lower()}
+    entries = sorted(
+        p.name for p in exe_dir.iterdir()
+        if p.name.lower() not in skip and not p.name.lower().endswith((".db", ".local.json"))
+    )
+    manifest = {"app": "FragClip", "version": ver, "exe": "FragClip.exe", "entries": sorted(entries + [UPDATE_MANIFEST])}
+    (exe_dir / UPDATE_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
 def write_license_files(exe_dir: Path) -> None:
     """Bundle the project licence and the third-party licence texts in the release folder."""
     shutil.copyfile(ROOT / "LICENSE", exe_dir / "LICENSE")
@@ -170,6 +189,7 @@ def main() -> int:
 
     write_quickstart(exe_dir)
     write_license_files(exe_dir)
+    write_update_manifest(exe_dir, ver)
     zip_path = DIST / f"FragClip-{ver}-win64.zip"
     t1 = time.time()
     zip_dir(exe_dir, zip_path)

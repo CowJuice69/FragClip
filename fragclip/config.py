@@ -82,6 +82,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "top_n": 5,
     "lead_in_s": 4.0,
     "lead_out_s": 3.0,
+    # Automatic update check at start (at most one GitHub request per 6 hours). "Later" on the
+    # update banner is stored separately in data/update/cache.json, not in settings.
+    "auto_check_updates": True,
 }
 
 _lock = threading.RLock()
@@ -101,6 +104,8 @@ def _sanitize_settings(raw: dict[str, Any], base: dict[str, Any]) -> dict[str, A
         out["default_preset"] = raw["default_preset"]
     if "default_resolution" in raw and raw["default_resolution"] in RESOLUTION_IDS:
         out["default_resolution"] = raw["default_resolution"]
+    if isinstance(raw.get("auto_check_updates"), bool):
+        out["auto_check_updates"] = raw["auto_check_updates"]
     try:
         if "top_n" in raw and raw["top_n"] is not None:
             out["top_n"] = max(1, min(10, int(raw["top_n"])))

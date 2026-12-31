@@ -13,11 +13,11 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from . import config, db, instance, maps, security
 from .services import (
-    analysis, demo_io, edl, ingest, jobs, matches, recent_matches, render, steam, steam_auth, tools, valve_gc,
+    analysis, demo_io, edl, ingest, jobs, matches, recent_matches, render, steam, steam_auth, tools, updater, valve_gc,
 )
 from .sharecode import InvalidShareCode, decode_share_code
 
@@ -34,6 +34,7 @@ async def lifespan(_: FastAPI):
         db.init_db()
         render.recover_interrupted_render()
         jobs.manager.start()
+        updater.start_auto_check()
         yield
     finally:
         jobs.manager.stop()
@@ -85,11 +86,16 @@ class SettingsIn(BaseModel):
     top_n: int | None = None
     lead_in_s: float | None = None
     lead_out_s: float | None = None
+    auto_check_updates: StrictBool | None = None
 
 
 class InstallIn(BaseModel):
     tool: str = "all"
     force: bool = False
+
+
+class DismissUpdateIn(BaseModel):
+    version: str
 
 
 class Cs2ImportIn(BaseModel):
@@ -637,6 +643,48 @@ def api_maps() -> list[dict[str, Any]]:
         {"key": m.get("key"), "name": m.get("name"), "thumb": bool(m.get("thumb")), "icon": bool(m.get("icon"))}
         for m in maps.all_maps()
     ]
+
+
+# --------------------------------------------------------------------------- #
+# in-app updater. These endpoints change state (they can restart the app and
+# replace its files), so they rely on the same Host/Origin middleware as every
+# other write. None of them accepts a URL or a path from the client: the
+# release, asset and target folder are decided by the backend.
+# --------------------------------------------------------------------------- #
+def _update_error(exc: updater.UpdateError, status: int = 409) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"detail": str(exc), "code": exc.code, "update": updater.update_status()})
+
+
+@app.get("/api/update")
+def api_update_status() -> dict[str, Any]:
+    return updater.update_status()
+
+
+@app.post("/api/update/check")
+def api_update_check() -> dict[str, Any]:
+    return updater.manual_check()
+
+
+@app.post("/api/update/install")
+def api_update_install() -> Any:
+    try:
+        return JSONResponse(status_code=202, content={"update": updater.start_install()})
+    except updater.UpdateError as exc:
+        return _update_error(exc)
+
+
+@app.post("/api/update/cancel")
+def api_update_cancel() -> Any:
+    try:
+        return {"update": updater.cancel_install()}
+    except updater.UpdateError as exc:
+        return _update_error(exc)
+
+
+@app.post("/api/update/dismiss")
+def api_update_dismiss(body: DismissUpdateIn) -> dict[str, Any]:
+    updater.dismiss_version(body.version.strip())
+    return {"update": updater.update_status()}
 
 
 # --------------------------------------------------------------------------- #

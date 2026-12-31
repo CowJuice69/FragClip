@@ -97,9 +97,21 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         from . import config, instance
+        from .services import updater
 
         config.ensure_dirs()
         _setup_logging(config)
+        if getattr(sys, "frozen", False):
+            # An update may have been armed or interrupted (e.g. power loss) between swap steps.
+            outcome, message = updater.startup_recovery(config.ROOT)
+            if outcome == "waiting":
+                _safe_print(message or "An update is being installed. FragClip will start again by itself in a moment.")
+                return 0
+            if outcome == "handoff":
+                _safe_print("Finishing an interrupted update…")
+                return 0
+            if message:
+                logging.getLogger("fragclip.launcher").warning("update recovery: %s", message)
         if not instance.acquire():
             return _open_running_instance(instance.running_url(), args.no_browser)
         host = config.HOST = args.host or config.HOST
