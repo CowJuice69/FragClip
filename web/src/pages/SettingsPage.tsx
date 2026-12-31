@@ -17,6 +17,7 @@ import {
 } from '../components/Icons';
 import { JobProgress } from '../components/JobParts';
 import { SyncCodesStep } from '../components/SyncCodesStep';
+import { UpdateSettings } from '../components/UpdateSettings';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
 import { useSteamLogout } from '../hooks/useSteamAccount';
@@ -731,6 +732,9 @@ export function SettingsPage() {
                 </span>
               </div>
             </section>
+
+            {/* ============================= UPDATES ============================= */}
+            <UpdateSettings />
 
             {/* ============================= ABOUT ============================= */}
             <section className="card sec" aria-labelledby="sec-about-title">

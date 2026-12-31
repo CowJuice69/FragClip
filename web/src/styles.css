@@ -5173,3 +5173,275 @@ select.input option {
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   In-app updater: discreet banner under the header + Settings -> Updates
+   ========================================================================== */
+
+.update-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 26px;
+  background: rgba(255, 138, 42, 0.07);
+  border-bottom: 1px solid rgba(255, 138, 42, 0.2);
+  color: #ffd9b0;
+  font-size: 12.5px;
+  z-index: 24;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.update-banner > svg {
+  flex: none;
+  color: var(--acc2);
+}
+
+.update-banner.busy {
+  background: rgba(106, 168, 255, 0.07);
+  border-bottom-color: rgba(106, 168, 255, 0.2);
+  color: #b9d4ff;
+}
+
+.update-banner.bad {
+  background: rgba(255, 95, 107, 0.08);
+  border-bottom-color: rgba(255, 95, 107, 0.24);
+  color: #ffb3b8;
+  white-space: normal;
+  flex-wrap: wrap;
+}
+
+.update-banner.bad > svg {
+  color: var(--bad);
+}
+
+.update-banner .btn {
+  flex: none;
+}
+
+.update-text {
+  flex: 1 1 auto;
+  min-width: 160px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.update-text b {
+  font-weight: 600;
+}
+
+.update-note {
+  display: block;
+  color: #d7c3ad;
+  font-size: 11.5px;
+  margin-top: 1px;
+}
+
+.update-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--acc2);
+}
+
+.update-link:hover {
+  color: #ffd29a;
+  text-decoration: underline;
+}
+
+.update-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  margin-left: 7px;
+  border-radius: 9px;
+  background: rgba(255, 201, 74, 0.1);
+  border: 1px solid rgba(255, 201, 74, 0.26);
+  color: #f0d391;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.update-pct {
+  margin-left: 6px;
+  font-weight: 700;
+  color: var(--acc2);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-bar {
+  flex: 0 1 160px;
+  height: 5px;
+  min-width: 70px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.update-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #ff9a3c, #ff6f1a);
+  transition: width 0.3s ease;
+}
+
+.schip.bad {
+  background: rgba(255, 95, 107, 0.1);
+  border: 1px solid rgba(255, 95, 107, 0.24);
+  color: #ffb3b8;
+}
+
+.switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.switch-track {
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--line2);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #c3ccda;
+  transition: transform 0.15s, background 0.15s;
+}
+
+.switch-input:checked + .switch-track {
+  background: rgba(255, 138, 42, 0.3);
+  border-color: rgba(255, 138, 42, 0.55);
+}
+
+.switch-input:checked + .switch-track::after {
+  transform: translateX(16px);
+  background: var(--acc2);
+}
+
+.switch-input:focus-visible + .switch-track {
+  outline: 2px solid var(--acc2);
+  outline-offset: 2px;
+}
+
+.switch-input:disabled + .switch-track {
+  opacity: 0.55;
+}
+
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switch-text b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--txt);
+}
+
+.update-progress {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(106, 168, 255, 0.06);
+  border: 1px solid rgba(106, 168, 255, 0.18);
+}
+
+.update-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: #b9d4ff;
+}
+
+.update-progress-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.update-card {
+  padding: 12px 13px;
+  border-radius: 10px;
+  background: rgba(255, 138, 42, 0.06);
+  border: 1px solid rgba(255, 138, 42, 0.2);
+}
+
+.update-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  font-size: 13px;
+}
+
+.update-card-head > svg {
+  flex: none;
+  color: var(--acc2);
+}
+
+.update-card-head > span {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.update-card .sec-actions {
+  margin-top: 10px;
+}
+
+.update-card .inline-note {
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+.update-last {
+  margin-top: 4px;
+}
+
+@media (max-width: 720px) {
+  .update-banner {
+    padding-left: 16px;
+    padding-right: 16px;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}

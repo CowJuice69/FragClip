@@ -3,6 +3,7 @@ import { ConnectionBanner, OfflinePanel, Spinner } from './components/Feedback';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { BoltIcon } from './components/Icons';
+import { UpdateBanner } from './components/UpdateBanner';
 import { AppProvider, useApp } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
 import { EffectsPage } from './pages/EffectsPage';
@@ -40,6 +41,7 @@ function Shell() {
     <div className="app">
       <Header />
       {bootState === 'ready' && connectionLost ? <ConnectionBanner onRetry={() => void refreshAll()} /> : null}
+      {bootState === 'ready' ? <UpdateBanner /> : null}
 
       <main className="page">
         {bootState === 'loading' ? (

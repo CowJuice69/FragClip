@@ -239,6 +239,59 @@ export interface Settings {
   top_n: number;
   lead_in_s: number;
   lead_out_s: number;
+  /** Background update check at start (at most one GitHub request per 6 hours). */
+  auto_check_updates: boolean;
+}
+
+// ---- in-app updater (docs/API.md) ----
+
+export interface UpdateReleaseInfo {
+  version: string;
+  tag: string | null;
+  name: string | null;
+  notes: string;
+  prerelease: boolean;
+  published_at: string | null;
+  release_url: string | null;
+  size: number | null;
+}
+
+export type UpdatePhase = 'idle' | 'starting' | 'downloading' | 'verifying' | 'extracting' | 'restarting' | 'error';
+
+export interface UpdateInstallState {
+  phase: UpdatePhase;
+  progress: number;
+  message: string;
+  error: string | null;
+  error_code: string | null;
+  target_version: string | null;
+  release_url: string | null;
+}
+
+export interface UpdateCheckResult {
+  ok: boolean;
+  error: string | null;
+  error_code: string | null;
+}
+
+export interface UpdateStatus {
+  current_version: string;
+  packaged: boolean;
+  install_supported: boolean;
+  install_blocked_reason: string | null;
+  checked_at: string | null;
+  last_check_error: string | null;
+  /** Newest release on GitHub when it is newer than this build (even if hidden with "Later"). */
+  latest: UpdateReleaseInfo | null;
+  /** The update to show in the banner: newer than this build and not hidden with "Later". */
+  available: UpdateReleaseInfo | null;
+  prerelease: boolean;
+  dismissed_version: string | null;
+  auto_check: boolean;
+  releases_url: string;
+  install: UpdateInstallState;
+  /** Only present in the answer of POST /api/update/check. */
+  check?: UpdateCheckResult;
 }
 
 export interface SteamCredentialsPayload {

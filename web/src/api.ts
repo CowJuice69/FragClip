@@ -18,6 +18,7 @@ import type {
   SteamCredentialsPayload,
   SteamStatus,
   SyncResult,
+  UpdateStatus,
   UploadResult,
   UserStatus,
 } from './types';
@@ -312,5 +313,31 @@ export const api = {
   },
   installTools(tool: 'all' | InstallableTool = 'all', force = false): Promise<InstallToolsResult> {
     return request<InstallToolsResult>('/api/tools/install', { method: 'POST', body: { tool, force } });
+  },
+
+  // ---- in-app updater. None of these sends a URL or a path: the backend decides everything. ----
+  getUpdate(): Promise<UpdateStatus> {
+    return request<UpdateStatus>('/api/update');
+  },
+  checkUpdate(): Promise<UpdateStatus> {
+    return request<UpdateStatus>('/api/update/check', { method: 'POST', body: {} });
+  },
+  async installUpdate(): Promise<UpdateStatus> {
+    const data = await request<{ update?: UpdateStatus }>('/api/update/install', { method: 'POST', body: {} });
+    if (!data?.update) throw new ApiError(0, 'The update could not be started.');
+    return data.update;
+  },
+  async cancelUpdate(): Promise<UpdateStatus> {
+    const data = await request<{ update?: UpdateStatus }>('/api/update/cancel', { method: 'POST', body: {} });
+    if (!data?.update) throw new ApiError(0, 'The update could not be cancelled.');
+    return data.update;
+  },
+  async dismissUpdate(version: string): Promise<UpdateStatus> {
+    const data = await request<{ update?: UpdateStatus }>('/api/update/dismiss', {
+      method: 'POST',
+      body: { version },
+    });
+    if (!data?.update) throw new ApiError(0, 'Could not hide this update.');
+    return data.update;
   },
 };
