@@ -13,7 +13,7 @@ web/dist/
 node_modules/
 
 # Runtime data (demos, clips, tools, sqlite db, logs)
-data/
+/data/
 logs/
 
 # Local secrets / settings

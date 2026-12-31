@@ -1,0 +1,296 @@
+[
+ {
+  "key": "ar_baggage",
+  "name": "Baggage",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "ar_pool_day",
+  "name": "Pool Day",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "ar_shoots",
+  "name": "Shoots (Day)",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "ar_shoots_night",
+  "name": "Shoots (Night)",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "cs_agency",
+  "name": "Agency",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "cs_alpine",
+  "name": "Alpine",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "cs_italy",
+  "name": "Italy",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "cs_office",
+  "name": "Office",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "cs_shelter",
+  "name": "Shelter",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_ancient",
+  "name": "Ancient",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_ancient_night",
+  "name": "Ancient",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_anubis",
+  "name": "Anubis",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_assembly",
+  "name": "Assembly",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_basalt",
+  "name": "Basalt",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_boulder",
+  "name": "Boulder",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_brewery",
+  "name": "Brewery",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_cache",
+  "name": "Cache",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_canals",
+  "name": "Canals",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_cbble",
+  "name": "Cobblestone",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_debris",
+  "name": "Debris",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_dogtown",
+  "name": "Dogtown",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_dust",
+  "name": "Dust",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_dust2",
+  "name": "Dust II",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_edin",
+  "name": "Edin",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_eldorado",
+  "name": "El Dorado",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_fachwerk",
+  "name": "Fachwerk",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_golden",
+  "name": "Golden",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_grail",
+  "name": "Grail",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_inferno",
+  "name": "Inferno",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_jura",
+  "name": "Jura",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_lake",
+  "name": "Lake",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_memento",
+  "name": "Memento",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_mills",
+  "name": "Mills",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_mirage",
+  "name": "Mirage",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_nuke",
+  "name": "Nuke",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_overpass",
+  "name": "Overpass",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_palacio",
+  "name": "Palacio",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_palais",
+  "name": "Palais",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_poseidon",
+  "name": "Poseidon",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_rooftop",
+  "name": "Rooftop",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_sanctum",
+  "name": "Sanctum",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_stronghold",
+  "name": "Stronghold",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_sugarcane",
+  "name": "Sugarcane",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_thera",
+  "name": "Thera",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_train",
+  "name": "Train",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_transit",
+  "name": "Transit",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_vertigo",
+  "name": "Vertigo",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_warden",
+  "name": "Warden",
+  "thumb": true,
+  "icon": true
+ },
+ {
+  "key": "de_whistle",
+  "name": "Whistle",
+  "thumb": true,
+  "icon": true
+ }
+]
