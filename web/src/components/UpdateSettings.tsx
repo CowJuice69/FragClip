@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, toApiError } from '../api';
 import { useToast } from '../context/ToastContext';
-import { useUpdate } from '../hooks/useUpdate';
+import { useUpdate } from '../context/UpdateContext';
 import { timeAgo } from '../utils/format';
 import { AlertIcon, DownloadIcon, ExternalIcon, InfoIcon, RotateIcon, SparkIcon } from './Icons';
 import { Spinner } from './Feedback';
@@ -212,15 +212,25 @@ export function UpdateSettings() {
                   ) : null}
                 </>
               ) : (
-                <div className="inline-note">
-                  <InfoIcon size={15} />
-                  <span>
-                    {status.install_blocked_reason}{' '}
-                    <a href={notesUrl ?? status.releases_url} target="_blank" rel="noreferrer">
-                      Open GitHub Releases <ExternalIcon size={11} />
+                <>
+                  <div className="inline-note">
+                    <InfoIcon size={15} />
+                    <span>{status.install_blocked_reason}</span>
+                  </div>
+                  <div className="sec-actions">
+                    <a className="btn primary" href={status.releases_url} target="_blank" rel="noreferrer">
+                      <ExternalIcon size={14} />
+                      Open GitHub Releases
                     </a>
-                  </span>
-                </div>
+                    <span className="hint sec-actions-hint">
+                      <InfoIcon size={14} />
+                      <span>
+                        Download <code>FragClip-{latest.version}-win64.zip</code> from GitHub and extract it over the old
+                        program files; your <code>data\</code> and <code>config\</code> folders are kept.
+                      </span>
+                    </span>
+                  </div>
+                </>
               )}
             </div>
           ) : null}

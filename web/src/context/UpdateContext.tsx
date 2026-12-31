@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ApiError, api, toApiError } from '../api';
 import type { UpdateStatus } from '../types';
 
 export type UpdateAction = 'install' | 'cancel' | 'dismiss' | null;
 
-export interface UseUpdate {
+export interface UpdateContextValue {
   status: UpdateStatus | null;
   loaded: boolean;
   checking: boolean;
@@ -23,14 +32,25 @@ export interface UseUpdate {
   clearActionError: () => void;
 }
 
+const UpdateContext = createContext<UpdateContextValue | null>(null);
+
 const WORKING_PHASES = new Set(['starting', 'downloading', 'verifying', 'extracting']);
+/** Extra status reads after mount: the backend's first automatic check runs ~2.5 s after start. */
+const STARTUP_REFRESH_MS = [1500, 4000, 8000, 15000, 30000, 50000];
+/** Long-lived apps still pick up a release found by the backend's periodic check. */
+const SLOW_REFRESH_MS = 30 * 60 * 1000;
 
 export function isUpdateWorking(status: UpdateStatus | null): boolean {
   return Boolean(status && WORKING_PHASES.has(status.install.phase));
 }
 
-/** Polls /api/update: once on mount, then while a download is running and while restarting. */
-export function useUpdate(): UseUpdate {
+/**
+ * One shared update state for the whole UI (banner and Settings -> Updates use the same
+ * instance, so a manual check in Settings shows up in the banner right away).
+ * Refreshes a few times during the first minute, then rarely, when the tab becomes visible
+ * again, and quickly while a download or restart is in progress.
+ */
+export function UpdateProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -63,20 +83,42 @@ export function useUpdate(): UseUpdate {
     }
   }, [apply]);
 
+  // Startup refreshes, slow periodic refresh and refresh when the tab becomes visible again.
   useEffect(() => {
+    let cancelled = false;
     void refresh();
+    const timers: number[] = STARTUP_REFRESH_MS.map((delay) =>
+      window.setTimeout(() => {
+        if (!cancelled) void refresh();
+      }, delay),
+    );
+    const slow = window.setInterval(() => {
+      if (!cancelled && document.visibilityState === 'visible') void refresh();
+    }, SLOW_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      cancelled = true;
+      timers.forEach((timer) => window.clearTimeout(timer));
+      window.clearInterval(slow);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [refresh]);
 
   const phase = status?.install.phase ?? null;
   const working = Boolean(phase && WORKING_PHASES.has(phase));
   const restarting = phase === 'restarting';
 
+  // Fast polling only while a download is running or the app is restarting.
   useEffect(() => {
     if (!working && !restarting) return;
-    const delay = working ? 600 : 1200;
     const timer = window.setInterval(() => {
       void refresh();
-    }, delay);
+    }, working ? 600 : 1200);
     return () => window.clearInterval(timer);
   }, [working, restarting, refresh]);
 
@@ -156,20 +198,34 @@ export function useUpdate(): UseUpdate {
     setActionErrorCode(null);
   }, []);
 
-  return {
-    status,
-    loaded,
-    checking,
-    checkError,
-    actionError,
-    actionErrorCode,
-    action,
-    working,
-    refresh,
-    check,
-    install,
-    cancel,
-    dismiss,
-    clearActionError,
-  };
+  const value = useMemo<UpdateContextValue>(
+    () => ({
+      status,
+      loaded,
+      checking,
+      checkError,
+      actionError,
+      actionErrorCode,
+      action,
+      working,
+      refresh,
+      check,
+      install,
+      cancel,
+      dismiss,
+      clearActionError,
+    }),
+    [
+      status, loaded, checking, checkError, actionError, actionErrorCode, action, working,
+      refresh, check, install, cancel, dismiss, clearActionError,
+    ],
+  );
+
+  return <UpdateContext.Provider value={value}>{children}</UpdateContext.Provider>;
+}
+
+export function useUpdate(): UpdateContextValue {
+  const ctx = useContext(UpdateContext);
+  if (!ctx) throw new Error('useUpdate must be used within <UpdateProvider>.');
+  return ctx;
 }

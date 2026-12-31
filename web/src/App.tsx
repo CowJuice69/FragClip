@@ -6,6 +6,7 @@ import { BoltIcon } from './components/Icons';
 import { UpdateBanner } from './components/UpdateBanner';
 import { AppProvider, useApp } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
+import { UpdateProvider } from './context/UpdateContext';
 import { EffectsPage } from './pages/EffectsPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { MatchesPage } from './pages/MatchesPage';
@@ -79,9 +80,11 @@ export default function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
-        <AppProvider>
-          <Shell />
-        </AppProvider>
+        <UpdateProvider>
+          <AppProvider>
+            <Shell />
+          </AppProvider>
+        </UpdateProvider>
       </BrowserRouter>
     </ToastProvider>
   );

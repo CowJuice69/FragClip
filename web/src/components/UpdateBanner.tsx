@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useUpdate } from '../hooks/useUpdate';
+import { useUpdate } from '../context/UpdateContext';
 import { AlertIcon, CloseIcon, DownloadIcon, ExternalIcon, RotateIcon, SparkIcon } from './Icons';
 import { Spinner } from './Feedback';
 
@@ -235,7 +235,8 @@ export function UpdateBanner() {
         {available.prerelease ? <span className="update-chip">pre-release</span> : null}
         {unavailableFromSource ? (
           <span className="update-note">
-            Automatic install only works in the portable FragClip.exe build — download this release from GitHub.
+            Running from a source checkout: automatic install only works in the portable FragClip.exe build — get this
+            release from GitHub.
           </span>
         ) : null}
       </span>
@@ -252,10 +253,16 @@ export function UpdateBanner() {
           Download and install
         </button>
       ) : (
-        <button type="button" className="btn sm primary" disabled title={status.install_blocked_reason ?? undefined}>
-          <DownloadIcon size={13} />
-          Download and install
-        </button>
+        <a
+          className="btn sm primary"
+          href={status.releases_url}
+          target="_blank"
+          rel="noreferrer"
+          title={status.install_blocked_reason ?? 'Open the GitHub Releases page in your browser'}
+        >
+          <ExternalIcon size={13} />
+          Open GitHub Releases
+        </a>
       )}
       <button type="button" className="btn sm ghost" onClick={() => void dismiss(available.version)} disabled={action === 'dismiss'}>
         Later
