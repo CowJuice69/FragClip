@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, db, instance, maps, security
-from .services import analysis, demo_io, edl, ingest, jobs, matches, steam, tools
+from .services import analysis, demo_io, edl, ingest, jobs, matches, render, steam, tools
 from .sharecode import InvalidShareCode, decode_share_code
 
 MAX_UPLOAD_BYTES = 600 * 1024 * 1024
@@ -29,6 +29,7 @@ async def lifespan(_: FastAPI):
         raise RuntimeError("O FragClip já está aberto usando esta pasta de dados.")
     try:
         db.init_db()
+        render.recover_interrupted_render()
         jobs.manager.start()
         yield
     finally:

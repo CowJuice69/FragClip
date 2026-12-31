@@ -2,8 +2,8 @@
 
 Mechanics (same approach as CS Demo Manager, MIT):
   1. Copy the CSDM ``server.dll`` plugin into ``<cs2>/game/csgo/csdm/bin/`` and
-     temporarily prepend ``Game csgo/csdm`` to ``gameinfo.gi`` (backed up and
-     restored afterwards — the plugin also restores it on load).
+     temporarily prepend ``Game csgo/csdm`` to ``gameinfo.gi`` (undone
+     afterwards — the plugin also restores it on load).
   2. Write ``<demo>.json`` with per-tick console commands.
   3. Launch CS2 through HLAE (``-insecure``, sandboxed ``USRLOCALCSGO``).
   4. The plugin executes the commands at exact demo ticks; ``mirv_streams``
@@ -18,6 +18,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,13 +28,15 @@ from typing import Any, Callable
 
 from .. import config
 from ..launcher import RENDER_HELPER_FLAG
-from . import tools
+from . import tools, win_job
 
 MIN_SAFE_TICK = 96
 TICKRATE = 64
 GAME_PROCESS = "cs2.exe"
-GAMEINFO_ORIGINAL = "Game\tcsgo"
-GAMEINFO_PATCHED = "Game\tcsgo/csdm\n\t\t\tGame\tcsgo"
+GAMEINFO_ORIGINAL = b"Game\tcsgo"
+GAMEINFO_PLUGIN = b"Game\tcsgo/csdm"
+GAMEINFO_PATCHED_RE = re.compile(rb"Game\tcsgo/csdm\r?\n\t\t\tGame\tcsgo")
+GAMEINFO_PLUGIN_LINE_RE = re.compile(rb"[ \t]*Game\tcsgo/csdm[ \t]*\r?\n")
 
 MANDATORY_COMMANDS = (
     "sv_cheats 1",
@@ -79,6 +82,8 @@ def resolve_render_tools() -> dict[str, Any]:
         )
     if not tools.steam_running():
         raise RenderError("A Steam precisa estar aberta e logada para o CS2 iniciar via HLAE.")
+    if tools.cs2_running():
+        raise RenderError("O CS2 está aberto. Feche o jogo e gere o clipe de novo — o FragClip não encerra a sua partida.")
     return {
         "cs2_folder": cs2_folder,
         "cs2_exe": cs2_exe,
@@ -97,33 +102,58 @@ def _gameinfo_paths(cs2_folder: Path) -> tuple[Path, Path]:
     return gameinfo, backup
 
 
+def _replace_file(path: Path, data: bytes) -> None:
+    tmp = path.with_name(path.name + ".fragclip.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def _unpatch_gameinfo(data: bytes) -> bytes:
+    data = GAMEINFO_PATCHED_RE.sub(GAMEINFO_ORIGINAL, data, count=1)
+    return GAMEINFO_PLUGIN_LINE_RE.sub(b"", data)
+
+
 def install_plugin(cs2_folder: Path, plugin_dll: Path) -> None:
+    gameinfo, backup = _gameinfo_paths(cs2_folder)
+    content = gameinfo.read_bytes()
+    patched = GAMEINFO_PLUGIN in content
+    if not patched:
+        # always refreshed: a leftover from an older CS2 build must never be reused.
+        # The file also marks the plugin as ours until uninstall_plugin() succeeds.
+        shutil.copyfile(gameinfo, backup)
     bin_dir = cs2_folder / "game" / "csgo" / "csdm" / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(plugin_dll, bin_dir / "server.dll")
-    gameinfo, backup = _gameinfo_paths(cs2_folder)
-    content = gameinfo.read_text(encoding="utf-8", errors="replace")
-    if "Game\tcsgo/csdm" not in content:
-        if not backup.is_file():
-            shutil.copyfile(gameinfo, backup)
-        gameinfo.write_text(content.replace(GAMEINFO_ORIGINAL, GAMEINFO_PATCHED, 1), encoding="utf-8")
+    if not patched:
+        newline = b"\r\n" if b"\r\n" in content else b"\n"
+        replacement = GAMEINFO_PLUGIN + newline + b"\t\t\t" + GAMEINFO_ORIGINAL
+        _replace_file(gameinfo, content.replace(GAMEINFO_ORIGINAL, replacement, 1))
 
 
 def uninstall_plugin(cs2_folder: Path) -> None:
+    """Undo our edit in the current gameinfo.gi (the backup may predate a CS2 update)."""
     folder = cs2_folder / "game" / "csgo" / "csdm"
     if folder.exists():
         shutil.rmtree(folder, ignore_errors=True)
     gameinfo, backup = _gameinfo_paths(cs2_folder)
     try:
-        if backup.is_file():
-            shutil.copyfile(backup, gameinfo)
-            backup.unlink(missing_ok=True)
-        elif gameinfo.is_file():
-            content = gameinfo.read_text(encoding="utf-8", errors="replace")
-            if "Game\tcsgo/csdm" in content:
-                gameinfo.write_text(content.replace(GAMEINFO_PATCHED, GAMEINFO_ORIGINAL, 1), encoding="utf-8")
+        if gameinfo.is_file():
+            content = gameinfo.read_bytes()
+            clean = _unpatch_gameinfo(content)
+            if clean != content:
+                _replace_file(gameinfo, clean)
+        backup.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def recover_interrupted_render() -> bool:
+    """Remove the plugin left behind when FragClip died while recording."""
+    cs2_folder = tools.find_cs2_folder()
+    if not cs2_folder or not _gameinfo_paths(cs2_folder)[1].is_file() or tools.cs2_running():
+        return False
+    uninstall_plugin(cs2_folder)
+    return True
 
 
 # --------------------------------------------------------------------------- #
@@ -301,11 +331,13 @@ def record(
     durations = [max(1, p["end_tick"] - p["start_tick"]) / TICKRATE for p in plans]
     launch_time = time.time()
 
-    install_plugin(cs2_folder, plugin_dll)
     proc: subprocess.Popen | None = None
+    group: win_job.ProcessGroup | None = None
     try:
+        install_plugin(cs2_folder, plugin_dll)
         with open(log_path, "wb") as log_fh:
             try:
+                group = win_job.ProcessGroup()
                 if headless and os.name == "nt":
                     spec = {
                         "cmd": args,
@@ -326,6 +358,7 @@ def record(
                         args, env=env, stdout=log_fh, stderr=subprocess.STDOUT,
                         stdin=subprocess.DEVNULL, cwd=str(hlae_exe.parent),
                     )
+                group.assign(proc)
             except OSError as exc:
                 raise RenderError(f"Não foi possível iniciar o HLAE: {exc}") from exc
 
@@ -356,11 +389,11 @@ def record(
             timed_out = False
             while True:
                 rc = proc.poll()
-                cs2_alive = tools.is_process_running(GAME_PROCESS)
+                cs2_alive = group.is_running(GAME_PROCESS)
                 if rc is not None and not cs2_alive:
                     # give CS2 a moment to fully exit if HLAE returned first
                     time.sleep(0.6)
-                    if not tools.is_process_running(GAME_PROCESS):
+                    if not group.is_running(GAME_PROCESS):
                         break
                 if rc is not None and elapsed() > 6 and not cs2_alive:
                     break
@@ -371,12 +404,6 @@ def record(
                 report()
 
         if timed_out:
-            tools.kill_process(GAME_PROCESS)
-            if proc and proc.poll() is None:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
             raise RenderError(
                 f"Tempo esgotado ({int(timeout)}s) durante a gravação — o CS2 foi encerrado. "
                 "Verifique se o jogo abriu corretamente e tente novamente."
@@ -404,14 +431,18 @@ def record(
             )
         return outputs
     finally:
+        # only what this recording started; a CS2 opened by the user is never touched
+        if group is not None:
+            try:
+                group.terminate()
+            except OSError:
+                pass
+            group.close()
         if proc is not None and proc.poll() is None:
             try:
                 proc.kill()
             except OSError:
                 pass
-        if tools.is_process_running(GAME_PROCESS):
-            tools.kill_process(GAME_PROCESS)
-            time.sleep(1.5)
         uninstall_plugin(cs2_folder)
         actions_path.unlink(missing_ok=True)
 

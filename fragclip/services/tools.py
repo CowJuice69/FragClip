@@ -96,11 +96,6 @@ def is_process_running(image_name: str) -> bool:
     return image_name.lower() in out.lower()
 
 
-def kill_process(image_name: str) -> bool:
-    code, _, _ = run_capture(["taskkill", "/IM", image_name, "/F", "/T"], timeout=15)
-    return code == 0
-
-
 # --------------------------------------------------------------------------- #
 # Steam / CS2
 # --------------------------------------------------------------------------- #
