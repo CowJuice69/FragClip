@@ -48,7 +48,24 @@ Everything runs on your computer, through a local web UI at `http://127.0.0.1:87
     - **Paste share code** — add the match with the `CSGO-…` code and, on the match screen, click **Download demo** with Steam running and CS2 closed. FragClip resolves the link through the Game Coordinator using the local Steam session.
 4. **Generate your clips.** Open the match, review the moments in **Highlights**, adjust **Effects** and **Output** and click **Generate N highlights**. Follow along in the **Render queue**; finished clips show up in **Library** and in `data\clips\`.
 
-> 💡 **Updating:** download the new zip from the [Releases page](https://github.com/CowJuice69/FragClip/releases) and extract it into the same folder (or a new one) — your `data\` and `config\` folders are kept. The zip never contains user data or credentials.
+> 💡 **Updating:** releases after v0.2.0 include an in-app updater — see [Updating FragClip](#updates). **v0.2.0 itself has no updater, so v0.2.0 users must update by hand once:** download the new zip from the [Releases page](https://github.com/CowJuice69/FragClip/releases), close FragClip and extract the zip into the same folder (overwrite `FragClip.exe` and `_internal\`) — your `data\`, `config\` and other folders are kept. The zip never contains user data or credentials.
+
+<a name="updates"></a>
+## 🔄 Updating FragClip
+
+> **v0.2.0 users must update by hand once:** v0.2.0 was published before the updater existed, so it cannot update itself. From the first release that ships the updater onward, updates happen in the app.
+
+**How it works (portable `FragClip.exe` build only):**
+
+1. **Check.** Shortly after start, FragClip asks GitHub Releases (`api.github.com/repos/CowJuice69/FragClip/releases`, at most once every 6 hours) for the newest version, with a generic `FragClip-updater` user agent and no information about you or your PC. It picks the highest version (not the first item in the list: `0.10.0` is newer than `0.9.0`, `0.3.0` is newer than `0.3.0-beta.1`), includes pre-releases and labels them **pre-release**, and ignores drafts, invalid tags and releases without the exact `FragClip-<version>-win64.zip` file. Turn the automatic check off in **Settings → Updates**; **Check for updates** there always asks GitHub and tells you what went wrong when offline or rate-limited (the automatic check stays silent).
+2. **Banner.** When a newer version exists, a discreet banner appears under the header: **FragClip X is available** with a **Release notes** link, **Download and install** and **Later**. **Later** hides that version until an even newer one appears.
+3. **Download and verify.** FragClip downloads the release zip from GitHub over HTTPS only (GitHub hosts only, every redirect checked, size limit) with live progress and **Cancel**. The archive's SHA-256 must match **both** the GitHub asset digest and `SHA256SUMS.txt` when present; if neither exists, or they disagree, nothing is installed. It is extracted into a new folder *beside* the app (never over your files) with checks against zip-slip, absolute paths, symlinks/reparse points and oversized content, and the package is validated (`update-manifest.json` version, `FragClip.exe`, bundled UI).
+4. **Swap.** The running app cannot replace itself. A small helper (`update_helper.ps1`, copied to your temp folder, started hidden — no window, no admin rights) waits for the exact old process to exit, moves only the program files listed in the release manifest (`FragClip.exe`, `_internal\`, `README.txt`, `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `MAP_CREDITS.md`, `update-manifest.json`) to a backup folder beside the app, moves the new ones in, starts the new version with `--no-browser --port <same port>` and waits until `/api/health` answers with the new version. Only then is the backup removed. If anything fails (the new version does not start or does not answer correctly), the backup is restored and the old version is started again; the banner tells you why.
+5. **Your data is never touched.** Settings, clips, demos, downloaded tools, the database, logs and credentials live in `data\` and `config\` (inside the app folder when it is writable, otherwise in `%LOCALAPPDATA%\FragClip\`). They are not in the release manifest, so the swap never renames, replaces or deletes them.
+6. **When it refuses.** The update is not installed while a recording/render, download, analysis or tools job is running or queued, or while Counter-Strike 2 is open — the message says which one. A **read-only** app folder (or one that needs administrator rights) cannot be swapped automatically: FragClip says so and offers the GitHub Releases link instead. Running from a **source checkout** only shows the notice and link, never replaces files. A second instance using the same folder makes the helper abort before changing anything. If the power goes off in the middle of a swap, the next start recovers: an interrupted swap is rolled back and the previous version is started again.
+7. **After the restart** the swap starts the new backend without opening a new browser tab; the page you already have open reloads itself as soon as it sees the new version.
+
+**Manual update (any version):** download the zip from the [Releases page](https://github.com/CowJuice69/FragClip/releases), close FragClip, extract it into the same folder (overwrite the program files) or into a new folder next to it. Keep `data\` and `config\` (and any other folder such as `logs\`). Notes are logged in `data\logs\app.log`.
 
 ## 🎨 Inside the app
 
@@ -79,6 +96,8 @@ FragClip runs entirely on your machine and **sends no data to any server of ours
 | Full-history sync (optional, on click) | `api.steampowered.com` (`ICSGOPlayers_730/GetNextMatchSharingCode`; `ISteamUser/GetPlayerSummaries` only to tell a rejected API key from a rejected Authentication code) and `steamcommunity.com` (profile after a sync) |
 | Download demo | `replay*.valve.net` (includes resolving the demo by share code through the Game Coordinator via `boiler-writter`) |
 | Install tools | GitHub (`advancedfx/advancedfx`, `akiver/boiler-writter`), `gyan.dev`/GitHub (FFmpeg), `raw.githubusercontent.com` (CS2 plugin) and `api.github.com` (HLAE release check) |
+| Check for updates (automatic shortly after start, at most once every 6 hours, or on click) | `api.github.com` (`repos/CowJuice69/FragClip/releases?per_page=20`) with the generic User-Agent `FragClip-updater` only — no account, machine name or path data. Saved in `data/update/cache.json`; turn it off in **Settings → Updates** |
+| Download and install an update (only when you click it) | `github.com` (release zip `FragClip-<version>-win64.zip` and `SHA256SUMS.txt`), following redirects only to GitHub's own hosts (`objects.githubusercontent.com`, `release-assets.githubusercontent.com`) |
 
 **What is stored where:** signing in stores only your SteamID64 plus the public profile name and avatar (`data/state.json`). Optional sync codes (Steam Web API key, Authentication code, match token) live only in `config/credentials.local.json` (or `credentials.local.json` in the portable build's config folder), are never returned by the API, never logged, and are masked in the UI after saving. If you sign in with another account, the previous account's codes and cursor are discarded.
 
@@ -145,6 +164,7 @@ CS2 is always launched with `-insecure` and an isolated profile (`data/cs2-cfg`)
 - Detected moments: 2+ kills by the featured player in the same round (clustered with up to 15 s between them) or any won 1vN clutch.
 - The render records only the featured player's POV — no camera switching, slow motion, vertical 9:16 or music. The EDL already includes those fields for future evolution.
 - The portable executable is not digitally signed (SmartScreen may ask for confirmation).
+- **In-app updates:** v0.2.0 has no updater — v0.2.0 users must update by hand once to the first release that includes it. Automatic installation only works in the portable `FragClip.exe` build (from a source checkout the banner only shows the notice and link). It is refused while a job is running or queued, while CS2 is open, when the app folder is read-only (download the zip from GitHub instead) and when a checksum is missing or does not match. The swap helper is a PowerShell script started hidden and the exe is still unsigned, so SmartScreen or an antivirus may comment on the new executable. The updater has been exercised with the real helper, tiny stand-in apps and the real packaged build (swap and rollback in a temp copy); it has not yet downloaded a release from GitHub in the wild or been run on a machine other than the development one.
 - The "match date" only appears when the Game Coordinator returns `matchtime` or when the demo is analyzed from an upload (in that case the date added is used).
 - If the raw clip comes out without audio (rare), the final clip is generated without audio.
 - The first render on a new CS2 profile usually takes longer.
@@ -183,6 +203,8 @@ To build the portable version locally:
 .\.venv\Scripts\python.exe -m pip install pyinstaller
 .\.venv\Scripts\python.exe scripts\build_release.py
 ```
+
+The build also writes `update-manifest.json` into `dist\FragClip\` and bundles `fragclip\update_helper.ps1` in `_internal\fragclip\`. The manifest names the app version and the exact top-level program entries an in-app update may replace; only entries listed there (never `data\`, `config\`, `logs\` and other user data) are swapped. After building `dist\FragClip\FragClip.exe`, run `.\.venv\Scripts\python.exe -m pytest tests\test_update_real_build.py` to exercise a real swap with that packaged build in a temp copy (skipped when `dist\FragClip\FragClip.exe` is not built).
 
 The output goes to `dist\FragClip\FragClip.exe`, `dist\FragClip-0.2.0-win64.zip` and `dist\SHA256SUMS.txt`. The zip also includes `LICENSE`, `THIRD_PARTY_NOTICES.txt` (licence texts of the bundled third-party components), `MAP_CREDITS.md` and `README.txt` (quick start).
 
@@ -223,7 +245,9 @@ fragclip/                 Python backend (FastAPI + job worker)
     win_job.py            recording process group (ends only what the app started)
     compose.py            FFmpeg/Pillow composition of the final clip
     jobs.py               in-process queue + handlers (download/analyze/render/tools)
-    tools.py              locate/install CS2, HLAE, FFmpeg, plugin, boiler
+    tools.py              locate/install CS2, HLAE, FFmpeg, plugin, boiler + guarded http_download
+    updater.py            in-app updater: release check/cache, checksums, safe extraction, swap hand-over, startup recovery
+  update_helper.ps1       swap helper copied outside the app folder (waits for the old PID, swaps program files, health check, rollback)
   data/maps.json          map catalogue (names + assets)
 web/                      React + TypeScript + Vite frontend
   public/maps/            map thumbnails and icons (WebP)
@@ -236,7 +260,7 @@ scripts/
   fetch_map_assets.py     download/convert the map thumbnails
 FragClip.spec             PyInstaller spec (onedir)
 .github/workflows/        ci.yml (tests + build) and release.yml (v* tag → GitHub Release)
-tests/                    pytest (share code, scoring, EDL, actions, GC, Steam sign-in, recent matches, sync setup, API, launcher…)
+tests/                    pytest (share code, scoring, EDL, actions, GC, Steam sign-in, recent matches, sync setup, API, launcher, updater, real-helper swap tests…)
 data/                     runtime, git-ignored (demos, clips, tools, app.db, logs)
 config/                   credentials.local.json and settings.local.json (git-ignored)
 ```

@@ -232,12 +232,46 @@ FragClip never receives the Steam password: the browser goes to `https://steamco
   ]
 }
 ```
-- `GET /api/settings` → `{ "default_preset": "clean", "default_resolution": "1080p60", "top_n": 5, "lead_in_s": 4.0, "lead_out_s": 3.0 }`
-- `PUT /api/settings` (partial body of the above) → updated settings object.
+- `GET /api/settings` → `{ "default_preset": "clean", "default_resolution": "1080p60", "top_n": 5, "lead_in_s": 4.0, "lead_out_s": 3.0, "auto_check_updates": true }`
+- `PUT /api/settings` (partial body of the above; `auto_check_updates` is a strict boolean, other types are rejected with `422`) → updated settings object.
 - `POST /api/tools/install` body `{ "tool"?: "all" | "hlae" | "ffmpeg" | "plugin", "force"?: false }` → `{ "job": Job }` (202). Installs missing tools into `data/tools/` (HLAE from GitHub releases, FFmpeg build, CS2 server plugin). `400` when already installed, unless `force` is `true` (reinstall with the latest version).
+
+### In-app updater
+All update endpoints are state-changing (`POST`) and go through the same local-only protection as every other write: foreign `Host` headers and cross-site `Origin` values get `403`. **No endpoint accepts a URL, a path or a version to install**: the release, the asset and the target folder are chosen by the backend from the cached GitHub answer.
+
+`UpdateStatus` (returned by every endpoint below, directly or as `"update"`):
+```json
+{
+  "current_version": "0.2.0",
+  "packaged": false,
+  "install_supported": false,
+  "install_blocked_reason": "FragClip is running from a source checkout, ..." | null,
+  "checked_at": "2026-12-31T12:00:00Z" | null,
+  "last_check_error": null,
+  "latest": UpdateReleaseInfo | null,
+  "available": UpdateReleaseInfo | null,
+  "prerelease": true,
+  "dismissed_version": null,
+  "auto_check": true,
+  "releases_url": "https://github.com/CowJuice69/FragClip/releases",
+  "install": {
+    "phase": "idle", "progress": 0.0, "message": "", "error": null, "error_code": null,
+    "target_version": null, "release_url": null
+  }
+}
+```
+- `UpdateReleaseInfo`: `{ "version": "0.3.0", "tag": "v0.3.0", "name": "FragClip 0.3.0", "notes": "...markdown...", "prerelease": true, "published_at": "..." | null, "release_url": "https://github.com/CowJuice69/FragClip/releases/tag/v0.3.0", "size": 86527456 }`. `latest` is the newest release on GitHub when it is newer than this build (SemVer ordering: `0.10.0 > 0.9.0`, `0.3.0 > 0.3.0-beta.1`); `available` is `latest` unless that version was hidden with `Later`. Pre-releases are included and flagged `prerelease: true`; drafts, releases with an invalid tag and releases without the exact `FragClip-<version>-win64.zip` asset are ignored.
+- `install.phase`: `idle | starting | downloading | verifying | extracting | restarting | error`. `progress` is 0..1 while downloading. After `restarting`, the old server stops within about a second, the helper swaps the program files and starts the new version; the browser page should poll `GET /api/health` and reload when `version` differs from the version the page was loaded with.
+- `install.error_code`: `busy` (a job is running/queued or CS2 is open), `read_only`, `source_checkout`, `no_checksum`, `checksum_disagreement`, `bad_sums`, `hash_mismatch`, `size_mismatch`, `bad_zip`, `unsafe_archive`, `archive_too_large`, `bad_manifest`, `version_mismatch`, `bad_package`, `download_failed`, `rolled_back`, `helper_aborted`, `no_update`, `busy_install`, `restarting`, `error`.
+- `GET /api/update` → `UpdateStatus`. Reads the cache in `data/update/cache.json`; never contacts GitHub.
+- `POST /api/update/check` → `UpdateStatus` plus `"check": { "ok": true|false, "error": string|null, "error_code": "offline|timeout|rate_limited|http_error|bad_response"|null }`. Always asks GitHub (`GET https://api.github.com/repos/CowJuice69/FragClip/releases?per_page=20`, User-Agent `FragClip-updater`, short timeout) and updates the cache; this is the only check that reports errors. The automatic check at start is silent and runs at most once per 6 hours (`auto_check_updates` turns it off).
+- `POST /api/update/install` (empty body; any extra fields are ignored) → `202 { "update": UpdateStatus }`. Refusals are `409 { "detail": "...", "code": "...", "update": UpdateStatus }`: source checkout (`source_checkout`, notice + link only), busy (`busy`, the message names the running job or CS2), read-only folder (`read_only`, message suggests GitHub Releases), nothing newer known (`no_update`), already downloading (`busy_install`) or already restarting (`restarting`). While downloading, the release zip and `SHA256SUMS.txt` are fetched from GitHub hosts only (HTTPS, every redirect hop checked, size limit). The SHA-256 of the zip must match the GitHub asset digest and `SHA256SUMS.txt` when present; if neither exists, or they disagree, nothing is installed. The zip is extracted beside the app folder with zip-slip/absolute path/symlink/size checks and validated (`update-manifest.json` version, `FragClip.exe`, `_internal/web/dist/index.html`). The worker re-checks busy jobs, CS2 and folder writability right before hand-over.
+- `POST /api/update/cancel` → `{ "update": UpdateStatus }` while `starting | downloading | verifying | extracting` (phase returns to `idle` with `message: "Update cancelled."` and staging is removed); `409` otherwise (`not_downloading`, `restarting`).
+- `POST /api/update/dismiss` body `{ "version": "0.3.0" }` → `{ "update": UpdateStatus }`. Marks that version as seen (`Later`): `available` becomes `null` until a newer release appears; `latest` and the Settings → Updates card still show it.
 
 ## Notes for the frontend
 - Poll `GET /api/status` on mount; poll `GET /api/jobs` every 1.2 s while any job is `queued`/`running`; when a job finishes, refresh `/api/matches`, the selected match detail and `/api/library`.
 - Treat the API as source of truth; optimistic UI only for checkbox selection.
 - "PC agent online" chip: show `Tools ok` when `status.tools.hlae.ok && status.tools.ffmpeg.ok && status.tools.cs2.ok`; otherwise "Tools pending" (amber) → link to `/ajustes`.
 - All user-facing strings in **English**.
+- Update banner: show it only when `available` is not `null`; poll `GET /api/update` every ~600 ms while `install.phase` is `starting|downloading|verifying|extracting|restarting`; after `restarting` poll `GET /api/health` until `version` changes (then reload; if the old version answers again the swap was rolled back and `/api/update` carries the `rolled_back` error). Hide it with `Later` (`POST /api/update/dismiss`).
