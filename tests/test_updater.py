@@ -6,6 +6,8 @@ import io
 import json
 import os
 import stat
+import subprocess
+import sys
 import threading
 import time
 import zipfile
@@ -16,10 +18,33 @@ from fastapi.testclient import TestClient
 
 from fragclip import config, db
 from fragclip.main import app as fastapi_app
-from fragclip.services import tools, updater
+from fragclip.services import jobs, tools, updater
 from update_fakes import FakeGitHub, build_release_zip, build_zip, make_release
 
+REPO = Path(__file__).resolve().parents[1]
 REAL_START_AUTO_CHECK = updater.start_auto_check
+REAL_BUSY_REASON = updater.busy_reason
+
+
+@pytest.fixture(autouse=True)
+def _isolate_shared_settings_and_jobs():
+    """Updater tests change settings and queue jobs; leave the shared test DB/settings as found."""
+    settings_before = config.SETTINGS_PATH.read_bytes() if config.SETTINGS_PATH.is_file() else None
+    db.init_db()
+    max_job = max((int(row["id"]) for row in db.list_jobs(1000)), default=0)
+    try:
+        yield
+    finally:
+        if settings_before is None:
+            config.SETTINGS_PATH.unlink(missing_ok=True)
+        else:
+            config.SETTINGS_PATH.write_bytes(settings_before)
+        conn = db.connect()
+        try:
+            conn.execute("DELETE FROM jobs WHERE id > ?", (max_job,))
+            conn.commit()
+        finally:
+            conn.close()
 BASE_URL = "http://127.0.0.1:8765"
 MANIFEST_ENTRIES = ["FragClip.exe", "README.txt", "_internal", "update-manifest.json"]
 
@@ -31,6 +56,10 @@ MANIFEST_ENTRIES = ["FragClip.exe", "README.txt", "_internal", "update-manifest.
 def fake_github(monkeypatch, tmp_path):
     """Fake GitHub API + asset host on 127.0.0.1, isolated updater cache."""
     server = FakeGitHub()
+    # The fake releases below are 0.3.0 / 0.3.1; pretend this build is 0.2.0 so they are newer
+    # than the running version (the real config.VERSION is exercised by test_version and the
+    # packaged-build tests).
+    monkeypatch.setattr(config, "VERSION", "0.2.0")
     monkeypatch.setattr(updater, "RELEASES_API_URL", server.url("/releases"))
     monkeypatch.setattr(updater, "TRUSTED_HOSTS", frozenset({"127.0.0.1"}))
     monkeypatch.setattr(updater, "ALLOWED_SCHEMES", frozenset({"http"}))
@@ -91,6 +120,12 @@ def wait_until(predicate, timeout: float = 20.0, interval: float = 0.04):
 
 def wait_phase(phases=("error", "idle", "restarting"), timeout: float = 20.0) -> dict:
     wait_until(lambda: updater._snapshot()["phase"] in phases, timeout=timeout)
+    # On the "restarting" path the worker still checks once more for running work and then
+    # leaves (in tests the exit is a no-op recorder): wait for the thread so it cannot leak
+    # into the next test.
+    thread = updater._install_thread
+    if updater._snapshot()["phase"] == "restarting" and thread is not None:
+        thread.join(timeout)
     return updater._snapshot()
 
 
@@ -298,14 +333,40 @@ def test_auto_check_scheduler_respects_setting(fake_github, monkeypatch):
     publish(server, make_release(server, "0.3.0"))
     monkeypatch.setattr(updater, "start_auto_check", REAL_START_AUTO_CHECK)
     server.requests.clear()
-    config.save_settings({"auto_check_updates": False})
-    updater.start_auto_check(delay=0.01)
-    time.sleep(0.3)
-    assert server.requests == []
-    config.save_settings({"auto_check_updates": True})
-    updater.start_auto_check(delay=0.01)
-    assert wait_until(lambda: len(server.requests_for("/releases")) == 1, timeout=5)
-    assert json.loads((config.DATA_DIR / "update" / "cache.json").read_text(encoding="utf-8"))["latest"]["version"] == "0.3.0"
+    stop = threading.Event()
+    try:
+        config.save_settings({"auto_check_updates": False})
+        updater.start_auto_check(delay=0.01, tick=3600, stop_event=stop)
+        time.sleep(0.3)
+        assert server.requests == []
+        config.save_settings({"auto_check_updates": True})
+        updater.start_auto_check(delay=0.01, tick=3600, stop_event=stop)
+        assert wait_until(lambda: len(server.requests_for("/releases")) == 1, timeout=5)
+        assert json.loads((config.DATA_DIR / "update" / "cache.json").read_text(encoding="utf-8"))["latest"]["version"] == "0.3.0"
+    finally:
+        stop.set()
+
+
+def test_periodic_auto_check_keeps_working_for_an_app_left_open(fake_github, monkeypatch):
+    server = fake_github
+    publish(server, make_release(server, "0.3.0"))
+    monkeypatch.setattr(updater, "start_auto_check", REAL_START_AUTO_CHECK)
+    monkeypatch.setattr(updater, "AUTO_CHECK_INTERVAL_S", 0.35)
+    server.requests.clear()
+    stop = threading.Event()
+    try:
+        updater.start_auto_check(delay=0.05, tick=0.05, stop_event=stop)
+        # First check shortly after start, then another one once the interval passed - no restart needed.
+        assert wait_until(lambda: len(server.requests_for("/releases")) >= 1, timeout=5)
+        assert wait_until(lambda: len(server.requests_for("/releases")) >= 2, timeout=5)
+        time.sleep(0.25)
+        stop.set()
+        count = len(server.requests_for("/releases"))
+        time.sleep(0.4)
+        assert len(server.requests_for("/releases")) <= count + 1  # the loop stops shortly after the stop event
+        assert json.loads((config.DATA_DIR / "update" / "cache.json").read_text(encoding="utf-8"))["latest"]["version"] == "0.3.0"
+    finally:
+        stop.set()
 
 
 def test_offline_auto_check_is_silent_and_manual_check_explains(fake_github, monkeypatch):
@@ -1085,3 +1146,291 @@ def test_http_download_size_limit_cancel_and_redirect_allowlist(fake_github, tmp
     with pytest.raises(tools.ToolError) as err:
         tools.http_download(server.url("/dl/slow.zip"), dest5, on_progress, allow_url=updater.url_allowed, should_cancel=flag.is_set)
     assert str(err.value) == "cancelled" and not dest5.exists() and not dest5.with_suffix(".zip.part").exists()
+
+
+# --------------------------------------------------------------------------- #
+# rollback fallback (item 1), PowerShell path (item 5)
+# --------------------------------------------------------------------------- #
+def test_python_fallback_rollback_only_deletes_absent_entries_and_survives_a_second_run(tmp_path):
+    app = tmp_path / "app"
+    (app / "_internal").mkdir(parents=True)
+    (app / "data" / "clips").mkdir(parents=True)
+    (app / "data" / "clips" / "c.mp4").write_bytes(b"user-clip")
+    root = tmp_path / ".fragclip-update-x"
+    backup = root / "backup"
+    backup.mkdir(parents=True)
+    # Old version: FragClip.exe, _internal, README.txt. New version: FragClip.exe, _internal, README.txt, update-manifest.json.
+    entries = ["FragClip.exe", "_internal", "README.txt", "update-manifest.json"]
+    for entry, old in (("FragClip.exe", b"MZ-old-exe"), ("_internal", b"old-dir"), ("README.txt", b"old readme")):
+        target = backup / entry
+        if isinstance(old, bytes) and entry == "_internal":
+            (target / "web").mkdir(parents=True)
+            (target / "old_only.dll").write_bytes(b"old-library")
+        else:
+            target.write_bytes(old)
+    # "New" files currently placed in the app folder.
+    (app / "FragClip.exe").write_bytes(b"MZ-new-exe")
+    (app / "_internal").mkdir(exist_ok=True)
+    (app / "_internal" / "new_only.txt").write_bytes(b"new")
+    (app / "README.txt").write_bytes(b"new readme")
+    (app / "update-manifest.json").write_text("{}", encoding="utf-8")
+    (app / "RESTORE FRAGCLIP.cmd").write_text(updater._restore_cmd_text(app), encoding="ascii")
+    journal = {"state": "verifying", "entries": entries, "absent": ["update-manifest.json"], "moved": entries,
+               "exe_name": "FragClip.exe"}
+    ok, error = updater._rollback_with_journal(app, root, journal)
+    assert ok and error is None
+    assert (app / "FragClip.exe").read_bytes() == b"MZ-old-exe"
+    assert (app / "_internal" / "old_only.dll").read_bytes() == b"old-library"
+    assert (app / "README.txt").read_bytes() == b"old readme"
+    assert not (app / "update-manifest.json").exists() and not (app / "_internal" / "new_only.txt").exists()
+    assert not (app / "RESTORE FRAGCLIP.cmd").exists()
+    assert (app / "data" / "clips" / "c.mp4").read_bytes() == b"user-clip"
+    # A second rollback (journal still lists the entries in `moved`, backup is already empty) must NOT
+    # treat the restored old files as new-only files.
+    ok2, error2 = updater._rollback_with_journal(app, root, journal)
+    assert ok2 and error2 is None
+    assert (app / "FragClip.exe").read_bytes() == b"MZ-old-exe"
+    assert (app / "_internal" / "old_only.dll").read_bytes() == b"old-library"
+    assert (app / "README.txt").read_bytes() == b"old readme"
+    assert (app / "data" / "clips" / "c.mp4").read_bytes() == b"user-clip"
+
+
+def test_powershell_exe_comes_from_the_real_system_directory_only(tmp_path, monkeypatch):
+    real = updater.system32_dir()
+    assert real == Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" or real.is_dir()
+    assert (real / "WindowsPowerShell" / "v1.0" / "powershell.exe").is_file()
+    # A fake powershell.exe in the current folder, early on PATH and under a poisoned SystemRoot is ignored.
+    fake = tmp_path / "fake-bin"
+    (fake / "WindowsPowerShell" / "v1.0").mkdir(parents=True)
+    (fake / "powershell.exe").write_bytes(b"MZ-fake")
+    (fake / "WindowsPowerShell" / "v1.0" / "powershell.exe").write_bytes(b"MZ-fake")
+    monkeypatch.setenv("PATH", str(fake) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.setenv("SystemRoot", str(fake))
+    monkeypatch.setenv("windir", str(fake))
+    monkeypatch.chdir(fake)
+
+    def forbidden_which(*args, **kwargs):
+        raise AssertionError("shutil.which must never be used to locate powershell.exe")
+
+    monkeypatch.setattr(updater.shutil, "which", forbidden_which)
+    exe = updater._powershell_exe()
+    assert exe == str(real / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+    assert str(fake) not in exe
+    restore = updater._restore_cmd_text(tmp_path / "FragClip")
+    assert exe in restore and "%~dp0" in restore and "start \"\" /b" in restore
+    assert restore.isascii()
+
+
+def test_restore_cmd_name_is_never_a_program_entry():
+    assert not updater.is_program_entry("RESTORE FRAGCLIP.cmd")
+    assert not updater.is_program_entry("restore fragclip.cmd")
+    assert updater.RESTORE_CMD_NAME == "RESTORE FRAGCLIP.cmd"
+    assert updater.update_root(Path("C:/x/FragClip")).name.isascii()
+
+
+# --------------------------------------------------------------------------- #
+# packaged folder vs data fallback (item 6)
+# --------------------------------------------------------------------------- #
+def test_packaged_app_dir_and_startup_recovery_use_the_exe_folder_even_with_localappdata_fallback(tmp_path):
+    app = tmp_path / "Portable FragClip"
+    app.mkdir()
+    (app / "FragClip.exe").write_bytes(b"MZ")
+    (app / "data").write_text("a file where the data folder would be", encoding="utf-8")
+    (app / "config").write_text("a file where the config folder would be", encoding="utf-8")
+    local = tmp_path / "localappdata"
+    driver = tmp_path / "frozen_driver.py"
+    driver.write_text(
+        "import json, sys\n"
+        f"sys.path.insert(0, {str(REPO)!r})\n"
+        "sys.frozen = True\n"
+        f"sys.executable = {str(app / 'FragClip.exe')!r}\n"
+        f"sys._MEIPASS = {str(app / '_internal')!r}\n"
+        "from fragclip import config\n"
+        "from fragclip.services import updater\n"
+        "root = updater.update_root(config.ROOT)\n"
+        "outcome, message = updater.startup_recovery(config.ROOT)\n"
+        "print(json.dumps({'root': str(config.ROOT), 'data': str(config.DATA_DIR), 'config': str(config.CONFIG_DIR),"
+        " 'app_dir': str(updater.app_dir()), 'packaged': updater.is_packaged_build(), 'recovery_root': str(root),"
+        " 'outcome': outcome, 'message': message}))\n",
+        encoding="utf-8",
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("FRAGCLIP_DATA", "FRAGCLIP_CONFIG")}
+    env["LOCALAPPDATA"] = str(local)
+    result = subprocess.run([sys.executable, str(driver)], capture_output=True, text=True, timeout=60, env=env)
+    assert result.returncode == 0, result.stderr
+    info = json.loads(result.stdout.strip().splitlines()[-1])
+    assert info["packaged"] is True
+    assert info["root"] == str(app.resolve())  # the folder of FragClip.exe
+    # Data and config fell back to %LOCALAPPDATA%, but the app folder and recovery folder did not move.
+    assert info["data"] == str(local / "FragClip" / "data")
+    assert info["config"] == str(local / "FragClip" / "config")
+    assert info["app_dir"] == info["root"]
+    assert info["recovery_root"] == str(updater.update_root(app))
+    assert info["outcome"] == "none"
+
+
+# --------------------------------------------------------------------------- #
+# legacy %TEMP%\fragclip-update-helper-* cleanup (item 7)
+# --------------------------------------------------------------------------- #
+def test_cleanup_removes_only_old_real_legacy_helper_folders(tmp_path, monkeypatch):
+    import _winapi
+
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(updater.tempfile, "gettempdir", lambda: str(temp))
+    now = time.time()
+    old_time = now - updater.TEMP_HELPER_MAX_AGE_S - 60
+    old = temp / "fragclip-update-helper-old1"
+    old.mkdir()
+    (old / "helper.ps1").write_text("old", encoding="utf-8")
+    fresh = temp / "fragclip-update-helper-fresh"
+    fresh.mkdir()
+    other = temp / "fragclip-update-helperX-old"
+    other.mkdir()
+    prefix_only = temp / "fragclip-update-helper-"
+    prefix_only.mkdir()
+    file_entry = temp / "fragclip-update-helper-file"
+    file_entry.write_text("x", encoding="utf-8")
+    for path in (old, other, prefix_only, file_entry):
+        os.utime(path, (old_time, old_time))
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "keep.txt").write_text("keep", encoding="utf-8")
+    junction = temp / "fragclip-update-helper-junction"
+    _winapi.CreateJunction(str(victim), str(junction))
+    # 1) only the old real folder with the exact pattern is removed
+    assert updater.cleanup_old_helper_dirs(now=now) == ["fragclip-update-helper-old1"]
+    assert not old.exists() and fresh.is_dir() and other.is_dir() and prefix_only.is_dir() and file_entry.is_file()
+    assert junction.exists() and (victim / "keep.txt").is_file()
+    # 2) even when "older than a day", a junction with that name is never followed or deleted
+    fresh.rmdir()
+    assert updater.cleanup_old_helper_dirs(now=now + 2 * updater.TEMP_HELPER_MAX_AGE_S) == []
+    assert junction.exists() and (victim / "keep.txt").read_text(encoding="utf-8") == "keep"
+    assert other.is_dir() and prefix_only.is_dir() and file_entry.is_file()
+
+
+def test_start_auto_check_runs_legacy_cleanup_even_when_auto_check_is_off(tmp_path, monkeypatch):
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(updater.tempfile, "gettempdir", lambda: str(temp))
+    old = temp / "fragclip-update-helper-old9"
+    old.mkdir()
+    os.utime(old, (time.time() - 2 * 86400, time.time() - 2 * 86400))
+    config.save_settings({"auto_check_updates": False})
+    monkeypatch.setattr(updater, "start_auto_check", REAL_START_AUTO_CHECK)
+    stop = threading.Event()
+    try:
+        updater.start_auto_check(delay=0.01, tick=3600, stop_event=stop)
+        assert not old.exists()
+    finally:
+        stop.set()
+
+
+# --------------------------------------------------------------------------- #
+# hand-over gate: no new jobs, last check before exit, clean shutdown (item 4)
+# --------------------------------------------------------------------------- #
+def _fake_abort_helper(monkeypatch, packaged, records: list):
+    def fake_launch(root: Path, job: dict) -> int:
+        packaged["launched"].append({"root": root, "job": job})
+
+        def watcher() -> None:
+            flag = Path(job["abort_flag"])
+            deadline = time.time() + 15
+            while time.time() < deadline:
+                if flag.exists():
+                    journal = updater._read_journal(root) or {}
+                    journal["state"] = "aborted"
+                    journal["error"] = "The update was cancelled before FragClip closed. Nothing was changed."
+                    updater._write_journal(root, journal)
+                    records.append(dict(journal))
+                    return
+                time.sleep(0.03)
+        threading.Thread(target=watcher, daemon=True).start()
+        return 54321
+
+    monkeypatch.setattr(updater, "launch_helper", fake_launch)
+
+
+def test_handover_refuses_new_jobs_and_cancels_safely_when_work_starts(packaged, monkeypatch):
+    server, app = packaged["server"], packaged["app"]
+    publish(server, make_release(server, "0.3.0"))
+    records: list[dict] = []
+    _fake_abort_helper(monkeypatch, packaged, records)
+    monkeypatch.setattr(updater, "RESTART_EXIT_DELAY_S", 1.0)
+    # The packaged fixture stubs busy_reason(); use the real one here so the final check really runs.
+    monkeypatch.setattr(updater, "busy_reason", REAL_BUSY_REASON)
+    # CS2 "starts" the moment the hand-over gate is active: only the last check before exit sees it.
+    monkeypatch.setattr(tools, "cs2_running", lambda: updater.handover_active())
+    # Do not let the accepted job after the cancelled hand-over touch the network: it completes at once.
+    monkeypatch.setitem(jobs.HANDLERS, "tools_install", lambda job, ctx: {"installed": [], "tool": "hlae"})
+    db.init_db()
+    with TestClient(fastapi_app, base_url=BASE_URL) as client:
+        assert client.post("/api/update/check").json()["available"]["version"] == "0.3.0"
+        assert client.post("/api/update/install").status_code == 202
+        assert wait_until(lambda: updater._snapshot()["phase"] == "restarting", timeout=15)
+        assert updater.handover_active() is True and len(packaged["launched"]) == 1
+        # From the hand-over on, new jobs are refused with a clear message ...
+        refused = client.post("/api/tools/install", json={"tool": "hlae", "force": True})
+        assert refused.status_code == 409
+        assert refused.json()["code"] == "update_restarting"
+        assert refused.json()["detail"] == updater.HANDOVER_MESSAGE
+        with pytest.raises(updater.HandoverInProgress) as err:
+            jobs.manager.submit("analyze", "Late job", "should never run")
+        assert str(err.value) == updater.HANDOVER_MESSAGE
+        assert db.count_queued_jobs() == 0 and db.running_job() is None
+        # ... and the last check before exit finds work: the waiting helper is told to abort.
+        state = wait_phase(("error",))
+        assert state["phase"] == "error" and state["error_code"] == "busy"
+        assert "cancelled before restarting" in state["error"] and "Counter-Strike 2 is running" in state["error"]
+        assert "Nothing was changed" in state["error"]
+        assert packaged["exits"] == [], "the app must not exit when work is running"
+        assert records and records[0]["state"] == "aborted"  # helper saw abort flag instead of the app exiting
+        assert updater.handover_active() is False
+        assert not packaged["root"].exists()
+        assert (app / "FragClip.exe").read_bytes() == b"MZ" + b"old-exe" * 400
+        assert not (app / "RESTORE FRAGCLIP.cmd").exists()
+        # The app is still alive and accepts jobs again (the job is queued and finishes right away).
+        again = client.post("/api/tools/install", json={"tool": "hlae", "force": True})
+        assert again.status_code == 202 and again.json()["job"]["status"] in ("queued", "running", "done")
+        job_id = again.json()["job"]["id"]
+        assert wait_until(lambda: (db.get_job(job_id)["status"] == "done") if db.get_job(job_id) else False, timeout=10)
+
+
+def test_handover_stops_job_worker_and_flushes_database_before_exit(packaged, monkeypatch):
+    server = packaged["server"]
+    publish(server, make_release(server, "0.3.0"))
+    events: list[str] = []
+    original_stop = jobs.manager.stop
+    original_checkpoint = db.checkpoint
+
+    def stop_probe() -> None:
+        events.append("stop")
+        original_stop()
+
+    def checkpoint_probe() -> None:
+        events.append("checkpoint")
+        thread = jobs.manager._thread
+        assert thread is None or not thread.is_alive(), "job worker must be stopped before the database is flushed"
+        original_checkpoint()
+
+    def exit_probe() -> None:
+        events.append("exit")
+        packaged["exits"].append(time.time())
+
+    monkeypatch.setattr(jobs.manager, "stop", stop_probe)
+    monkeypatch.setattr(db, "checkpoint", checkpoint_probe)
+    monkeypatch.setattr(updater, "_exit_process", exit_probe)
+    db.init_db()
+    with TestClient(fastapi_app, base_url=BASE_URL) as client:
+        assert client.post("/api/update/check").json()["available"]["version"] == "0.3.0"
+        assert client.post("/api/update/install").status_code == 202
+        state = wait_phase()
+        assert state["phase"] == "restarting"
+        # Order on the way out: stop the job worker -> flush the database -> leave the process.
+        assert events[:3] == ["stop", "checkpoint", "exit"]
+        assert len(packaged["exits"]) == 1
+        # The gate stays closed until the process is gone; cancelling is no longer possible.
+        assert updater.handover_active() is True
+        refused = client.post("/api/tools/install", json={"tool": "hlae", "force": True})
+        assert refused.status_code == 409 and refused.json()["code"] == "update_restarting"
+        assert client.post("/api/update/cancel").status_code == 409

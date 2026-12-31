@@ -173,7 +173,7 @@ def prepare_env(tmp_path: Path, standin, *, app_name: str = "FragClip", old_mode
     return {
         "base": base, "script": script, "run_dir": run_dir, "app": app, "root": root, "stage": stage,
         "entries": entries, "old_pidfile": old_pid, "new_pidfile": new_pid, "port": port,
-        "user_data": user_data, "wait_pidfile": new_pid,
+        "user_data": user_data, "wait_pidfile": new_pid, "token": "tok-" + os.urandom(8).hex(),
     }
 
 
@@ -185,7 +185,7 @@ def start_dying_process(seconds: float = 0.6) -> subprocess.Popen:
 def swap_job(env: dict, old_proc: subprocess.Popen, *, health_timeout_s: float = 8.0) -> dict:
     return {
         "mode": "swap",
-        "id": "test-token-1",
+        "id": env["token"],
         "root": str(env["root"]),
         "journal": str(env["root"] / "journal.json"),
         "log": str(env["root"] / "helper.log"),
@@ -202,16 +202,20 @@ def swap_job(env: dict, old_proc: subprocess.Popen, *, health_timeout_s: float =
         "expected_version": "0.9.0",
         "rollback_version": "0.2.0",
         "health_timeout_s": health_timeout_s,
+        "abort_flag": str(env["root"] / "abort.flag"),
+        "restore_cmd": str(env["app"] / "RESTORE FRAGCLIP.cmd"),
+        "restore_job": str(env["root"] / "restore-job.json"),
     }
 
 
 def armed_journal(env: dict, old_proc: subprocess.Popen) -> dict:
     return {
-        "id": "test-token-1", "state": "armed", "app_dir": str(env["app"]),
+        "id": env["token"], "state": "armed", "app_dir": str(env["app"]),
         "old_pid": old_proc.pid, "old_create_time": updater.process_create_time(old_proc.pid),
         "old_version": "0.2.0", "new_version": "0.9.0", "entries": env["entries"], "exe_name": "FragClip.cmd",
-        "moved": [], "placed": [], "helper_pid": None, "helper_create_time": 0, "armed_at": time.time(),
+        "moved": [], "absent": [], "placed": [], "helper_pid": None, "helper_create_time": 0, "armed_at": time.time(),
         "error": None, "port": env["port"], "health_url": f"http://127.0.0.1:{env['port']}/api/health",
+        "restore_cmd": str(env["app"] / "RESTORE FRAGCLIP.cmd"), "abort_flag": str(env["root"] / "abort.flag"),
     }
 
 
@@ -352,14 +356,19 @@ def simulate_interrupted_swap(env: dict, phase: str) -> None:
         for entry in entries:
             os.replace(stage / entry, app / entry)
         state, moved = "verifying", list(entries)
+    absent = ["update-manifest.json"]  # the only entry the old version never had
     journal = {
-        "id": "test-token-1", "state": state, "app_dir": str(app), "old_pid": 1, "old_create_time": 0,
+        "id": env["token"], "state": state, "app_dir": str(app), "old_pid": 1, "old_create_time": 0,
         "old_version": "0.2.0", "new_version": "0.9.0", "entries": entries, "exe_name": "FragClip.cmd",
-        "moved": moved, "placed": [], "helper_pid": None, "helper_create_time": 0,
+        "moved": moved, "absent": absent, "placed": [], "helper_pid": None, "helper_create_time": 0,
         "armed_at": time.time() - 600, "error": None, "port": env["port"],
         "health_url": f"http://127.0.0.1:{env['port']}/api/health",
+        "restore_cmd": str(app / "RESTORE FRAGCLIP.cmd"), "abort_flag": str(root / "abort.flag"),
     }
     updater._write_journal(root, journal)
+    # The visible restore command and its job (normally written by the helper before the first move).
+    (root / "restore-job.json").write_text(json.dumps(updater._recover_job(root, journal, 0, 0)), encoding="utf-8")
+    (app / "RESTORE FRAGCLIP.cmd").write_text(updater._restore_cmd_text(app), encoding="ascii")
 
 
 @pytest.mark.parametrize("phase", ["before_placing", "placing", "verifying"])
@@ -481,3 +490,269 @@ def test_startup_recovery_without_helper_falls_back_to_synchronous_rollback(tmp_
     assert (env["app"] / "_internal" / "old_only.dll").exists()
     assert not (env["app"] / "update-manifest.json").exists()
     assert_user_data_untouched(env["app"], env["user_data"])
+
+
+# --------------------------------------------------------------------------- #
+# power loss at every single swap / rollback step, then recovery (item 1)
+# --------------------------------------------------------------------------- #
+SWAP_ENTRIES = ["FragClip.cmd", "_internal", "README.txt", "update-manifest.json"]
+PLACE_ORDER = ["_internal", "README.txt", "update-manifest.json", "FragClip.cmd"]  # exe LAST
+BACKED_UP = ["FragClip.cmd", "_internal", "README.txt"]  # entries the old version really had
+SWAP_HALT_STEPS = [
+    "swap:restore-written", "swap:swapping",
+    *[f"swap:backup:{entry}" for entry in SWAP_ENTRIES],
+    "swap:placing",
+    *[f"swap:place:{entry}" for entry in PLACE_ORDER],
+    "swap:verifying",
+]
+ROLLBACK_HALT_STEPS = [
+    "swap:rolling_back",
+    *[f"rollback:remove:{entry}" for entry in BACKED_UP],
+    "rollback:remove-new:update-manifest.json",
+    *[f"rollback:restore:{entry}" for entry in BACKED_UP],
+    "rollback:restored",
+]
+
+
+def kill_standins(env: dict) -> None:
+    """Stop every stand-in process this test started (launched with this test's pidfile paths)."""
+    markers = sorted({str(env["old_pidfile"]), str(env["new_pidfile"])})
+    cond = " -or ".join(f"$_.CommandLine.Contains('{m}')" for m in markers)
+    script = (
+        "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and (" + cond + ") } "
+        "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    )
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, timeout=30)
+
+
+def assert_old_version_complete(env: dict) -> None:
+    app = env["app"]
+    assert b"--version 0.2.0" in (app / "FragClip.cmd").read_bytes(), "old launcher missing"
+    assert (app / "_internal" / "web" / "dist" / "index.html").read_bytes() == b"old-ui", "old _internal missing"
+    assert (app / "_internal" / "old_only.dll").read_bytes() == b"old-only-library"
+    assert (app / "README.txt").read_bytes() == b"old readme"
+    assert not (app / "update-manifest.json").exists(), "new-only entry left behind"
+    assert not (app / "_internal" / "new_only.txt").exists(), "new-only file left behind"
+    assert not (app / "RESTORE FRAGCLIP.cmd").exists(), "restore command not removed"
+    assert_user_data_untouched(app, env["user_data"])
+
+
+def run_swap_with_halt(env: dict, old_proc: subprocess.Popen, step: str, monkeypatch, *, failing_new: bool = False) -> int:
+    if failing_new:
+        write_launcher(env["stage"] / "FragClip.cmd", env["script"], version="0.9.0", pidfile=env["new_pidfile"], mode="fail")
+    monkeypatch.setenv("FRAGCLIP_UPDATE_TEST_HALT", step)
+    updater._write_journal(env["root"], armed_journal(env, old_proc))
+    updater.launch_helper(env["root"], swap_job(env, old_proc, health_timeout_s=6.0))
+    return updater._helper_procs[-1].wait(timeout=60)
+
+
+def run_recover(env: dict, monkeypatch, halt_step: str | None = None) -> tuple[int, dict]:
+    root = env["root"]
+    if halt_step is None:
+        monkeypatch.delenv("FRAGCLIP_UPDATE_TEST_HALT", raising=False)
+    else:
+        monkeypatch.setenv("FRAGCLIP_UPDATE_TEST_HALT", halt_step)
+    journal = read_journal(root) or {}
+    job = updater._recover_job(root, journal, 0, 0)
+    (root / "restore-job.json").write_text(json.dumps(job), encoding="utf-8")
+    updater.launch_helper(root, job)
+    rc = updater._helper_procs[-1].wait(timeout=90)
+    return rc, read_journal(root) or {}
+
+
+def _dead_process() -> subprocess.Popen:
+    proc = start_dying_process(0.05)
+    proc.wait(timeout=10)
+    return proc
+
+
+@pytest.mark.parametrize("step", SWAP_HALT_STEPS)
+def test_power_loss_at_every_swap_step_then_recover_and_recover_again(tmp_path, standin, monkeypatch, step):
+    env = prepare_env(tmp_path, standin)
+    try:
+        rc = run_swap_with_halt(env, _dead_process(), step, monkeypatch)
+        assert rc == 99, (env["root"] / "helper.log").read_text(errors="replace")
+        # First recovery: puts the old version back completely and starts it.
+        rc, journal = run_recover(env, monkeypatch)
+        assert rc == 0, (env["root"] / "helper.log").read_text(errors="replace")
+        assert journal.get("state") == "rolled_back"
+        assert_old_version_complete(env)
+        info = wait_for(lambda: health(env["port"]), timeout=10)
+        assert info and info["version"] == "0.2.0"
+        # Recovery a second time must not destroy the restored old files.
+        rc2, journal2 = run_recover(env, monkeypatch)
+        assert rc2 == 0, (env["root"] / "helper.log").read_text(errors="replace")
+        assert journal2.get("state") == "rolled_back"
+        assert_old_version_complete(env)
+        # The restarted app consumes the journal: one rollback notice, then the update folder is gone.
+        outcome, message = updater.startup_recovery(env["app"])
+        assert outcome == "rolled_back" and "restored" in message
+        assert not env["root"].exists()
+    finally:
+        kill_standins(env)
+
+
+@pytest.mark.parametrize("step", ROLLBACK_HALT_STEPS)
+def test_power_loss_at_every_rollback_step_then_recover_and_recover_again(tmp_path, standin, monkeypatch, step):
+    env = prepare_env(tmp_path, standin)
+    try:
+        # The new version fails its health check -> the helper starts rolling back and "loses power" at `step`.
+        rc = run_swap_with_halt(env, _dead_process(), step, monkeypatch, failing_new=True)
+        assert rc == 99, (env["root"] / "helper.log").read_text(errors="replace")
+        interrupted = read_journal(env["root"]) or {}
+        assert interrupted.get("state") == "rolling_back"
+        rc, journal = run_recover(env, monkeypatch)
+        assert rc == 0, (env["root"] / "helper.log").read_text(errors="replace")
+        assert journal.get("state") == "rolled_back"
+        assert_old_version_complete(env)
+        info = wait_for(lambda: health(env["port"]), timeout=10)
+        assert info and info["version"] == "0.2.0"
+        # Recovery again: the old files that were already restored must stay.
+        rc2, journal2 = run_recover(env, monkeypatch)
+        assert rc2 == 0, (env["root"] / "helper.log").read_text(errors="replace")
+        assert journal2.get("state") == "rolled_back"
+        assert_old_version_complete(env)
+        outcome, message = updater.startup_recovery(env["app"])
+        assert outcome == "rolled_back" and "restored" in message
+        assert not env["root"].exists()
+    finally:
+        kill_standins(env)
+
+
+def test_power_loss_while_recovery_itself_is_rolling_back(tmp_path, standin, monkeypatch):
+    env = prepare_env(tmp_path, standin)
+    try:
+        dead = _dead_process()
+        assert run_swap_with_halt(env, dead, "swap:verifying", monkeypatch) == 99
+        # Recovery starts rolling back and is interrupted before it restores anything.
+        rc, journal = run_recover(env, monkeypatch, halt_step="recover:rolling_back")
+        assert rc == 99, (env["root"] / "helper.log").read_text(errors="replace")
+        assert journal.get("state") == "rolling_back"
+        # Next recovery finishes the job; running it once more keeps the old version complete.
+        rc, journal = run_recover(env, monkeypatch)
+        assert rc == 0 and journal.get("state") == "rolled_back"
+        assert_old_version_complete(env)
+        rc2, journal2 = run_recover(env, monkeypatch)
+        assert rc2 == 0 and journal2.get("state") == "rolled_back"
+        assert_old_version_complete(env)
+        info = wait_for(lambda: health(env["port"]), timeout=10)
+        assert info and info["version"] == "0.2.0"
+        assert updater.startup_recovery(env["app"])[0] == "rolled_back"
+        assert not env["root"].exists()
+    finally:
+        kill_standins(env)
+
+
+def test_restore_cmd_text_matches_what_the_helper_writes(tmp_path, standin, monkeypatch):
+    env = prepare_env(tmp_path, standin)
+    try:
+        assert run_swap_with_halt(env, _dead_process(), "swap:swapping", monkeypatch) == 99
+        restore_cmd = env["app"] / "RESTORE FRAGCLIP.cmd"
+        assert restore_cmd.is_file()
+        written = restore_cmd.read_text(encoding="ascii").replace("\r\n", "\n").strip()
+        assert written == updater._restore_cmd_text(env["app"]).replace("\r\n", "\n").strip()
+        assert str(updater.system32_dir()) in written and "helper.ps1" in written and "restore-job.json" in written
+        assert env["root"].name in written and env["root"].name.isascii()
+        job = json.loads((env["root"] / "restore-job.json").read_text(encoding="utf-8"))
+        assert job["mode"] == "recover" and job["wait_pid"] == 0 and job["restore_cmd"] == str(restore_cmd)
+        assert job["expected_version"] == "0.2.0" and job["rollback_version"] == "0.2.0"
+    finally:
+        kill_standins(env)
+
+
+# --------------------------------------------------------------------------- #
+# visible RESTORE FRAGCLIP.cmd (item 2)
+# --------------------------------------------------------------------------- #
+def test_restore_cmd_recovers_half_swapped_copy_when_launcher_is_missing(tmp_path, standin, monkeypatch):
+    env = prepare_env(tmp_path, standin)
+    app = env["app"]
+    try:
+        # Power loss after _internal / README / manifest were placed and BEFORE the exe (moved last):
+        # the app folder has no FragClip.cmd at all right now, so nothing in it can be started.
+        rc = run_swap_with_halt(env, _dead_process(), "swap:place:update-manifest.json", monkeypatch)
+        assert rc == 99, (env["root"] / "helper.log").read_text(errors="replace")
+        assert not (app / "FragClip.cmd").exists()
+        journal = read_journal(env["root"]) or {}
+        assert journal["placed"] == ["_internal", "README.txt", "update-manifest.json"]  # exe not placed yet
+        restore_cmd = app / "RESTORE FRAGCLIP.cmd"
+        assert restore_cmd.is_file() and (env["root"] / "helper.ps1").is_file() and (env["root"] / "restore-job.json").is_file()
+        monkeypatch.delenv("FRAGCLIP_UPDATE_TEST_HALT", raising=False)
+        # Really run the visible command, the way a user double-clicks it (cmd.exe runs it and
+        # returns at once; the helper the batch file starts works hidden in the background).
+        cmd_exe = str(updater.system32_dir() / "cmd.exe")
+        result = subprocess.run(
+            [cmd_exe, "/d", "/c", str(restore_cmd)], cwd=str(app),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60,
+        )
+        assert result.returncode == 0
+        journal = wait_for(
+            lambda: (j := read_journal(env["root"])) and j.get("state") in ("rolled_back", "rollback_failed") and j,
+            timeout=90, interval=0.2,
+        )
+        assert journal and journal.get("state") == "rolled_back", (env["root"] / "helper.log").read_text(errors="replace")
+        assert_old_version_complete(env)
+        info = wait_for(lambda: health(env["port"]), timeout=10)
+        assert info and info["version"] == "0.2.0"
+        assert env["old_pidfile"].is_file()
+        outcome, message = updater.startup_recovery(app)
+        assert outcome == "rolled_back" and "restored" in message
+        assert not env["root"].exists()
+    finally:
+        kill_standins(env)
+
+
+# --------------------------------------------------------------------------- #
+# abort request from the app, fake SystemRoot env (items 4 and 5)
+# --------------------------------------------------------------------------- #
+def test_helper_aborts_on_request_before_the_app_exits(tmp_path, standin, monkeypatch):
+    env = prepare_env(tmp_path, standin)
+    dummy = start_dying_process(30)
+    try:
+        updater._write_journal(env["root"], armed_journal(env, dummy))
+        updater.launch_helper(env["root"], swap_job(env, dummy))
+        proc = updater._helper_procs[-1]
+        assert wait_for(lambda: bool((j := read_journal(env["root"])) and j.get("helper_pid")), timeout=25, interval=0.1)
+        (env["root"] / "abort.flag").write_text("abort\n", encoding="ascii")
+        assert proc.wait(timeout=30) == 3
+        journal = read_journal(env["root"]) or {}
+        assert journal["state"] == "aborted" and "cancelled" in journal["error"]
+        # Nothing was touched: old files, staging, no backup, no restore command, no process started.
+        assert b"--version 0.2.0" in (env["app"] / "FragClip.cmd").read_bytes()
+        assert (env["stage"] / "FragClip.cmd").is_file() and not (env["root"] / "backup").exists()
+        assert not (env["app"] / "RESTORE FRAGCLIP.cmd").exists()
+        assert not env["old_pidfile"].exists() and not env["new_pidfile"].exists()
+        assert_user_data_untouched(env["app"], env["user_data"])
+    finally:
+        dummy.kill()
+        dummy.wait(timeout=10)
+
+
+def test_helper_uses_the_real_system_directory_not_env_or_path(tmp_path, standin, monkeypatch):
+    env = prepare_env(tmp_path, standin)
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    # A fake taskkill.exe early on PATH: if the helper trusted PATH or %SystemRoot%, it would not
+    # stop the new version, which keeps holding the port and would block the old version.
+    system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    shutil.copyfile(system32 / "timeout.exe", fake_bin / "taskkill.exe")
+    try:
+        monkeypatch.setenv("PATH", str(fake_bin) + os.pathsep + os.environ.get("PATH", ""))
+        monkeypatch.setenv("windir", str(tmp_path / "fake-windows"))
+        monkeypatch.setenv("ComSpec", str(tmp_path / "fake-windows" / "cmd.exe"))
+        # The new version serves the WRONG version and never exits on its own.
+        write_launcher(env["stage"] / "FragClip.cmd", env["script"], version="0.0.1", pidfile=env["new_pidfile"])
+        dead = _dead_process()
+        monkeypatch.delenv("FRAGCLIP_UPDATE_TEST_HALT", raising=False)
+        updater._write_journal(env["root"], armed_journal(env, dead))
+        updater.launch_helper(env["root"], swap_job(env, dead, health_timeout_s=5.0))
+        assert updater._helper_procs[-1].wait(timeout=90) == 0
+        journal = read_journal(env["root"]) or {}
+        assert journal["state"] == "rolled_back"
+        assert_old_version_complete(env)
+        info = wait_for(lambda: health(env["port"]), timeout=10)
+        assert info and info["version"] == "0.2.0"
+        helper_src = (REPO / "fragclip" / "update_helper.ps1").read_text(encoding="utf-8")
+        assert "GetSystemDirectoryW" in helper_src
+        assert "SystemRoot" not in helper_src and "ComSpec" not in helper_src and "shutil" not in helper_src
+    finally:
+        kill_standins(env)

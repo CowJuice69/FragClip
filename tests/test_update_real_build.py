@@ -152,12 +152,15 @@ def stage_and_launch(prep: dict, old_proc: subprocess.Popen) -> Path:
         else:
             shutil.copyfile(src, stage / entry)
     token = "real-swap-token"
+    restore_cmd = str(old_app / updater.RESTORE_CMD_NAME)
+    abort_flag = str(root / updater.ABORT_FLAG_NAME)
     journal = {
         "id": token, "state": "armed", "app_dir": str(old_app), "old_pid": old_proc.pid,
         "old_create_time": updater.process_create_time(old_proc.pid), "old_version": config.VERSION,
         "new_version": config.VERSION, "entries": entries, "exe_name": "FragClip.exe",
-        "moved": [], "placed": [], "helper_pid": None, "helper_create_time": 0, "armed_at": time.time(),
+        "moved": [], "absent": [], "placed": [], "helper_pid": None, "helper_create_time": 0, "armed_at": time.time(),
         "error": None, "port": port, "health_url": f"http://127.0.0.1:{port}/api/health",
+        "restore_cmd": restore_cmd, "abort_flag": abort_flag,
     }
     updater._write_journal(root, journal)
     job = {
@@ -168,6 +171,7 @@ def stage_and_launch(prep: dict, old_proc: subprocess.Popen) -> Path:
         "launch_args": ["--no-browser", "--port", str(port)],
         "health_url": f"http://127.0.0.1:{port}/api/health", "expected_version": config.VERSION,
         "rollback_version": config.VERSION, "health_timeout_s": 90,
+        "restore_cmd": restore_cmd, "restore_job": str(root / updater.RESTORE_JOB_NAME), "abort_flag": abort_flag,
     }
     updater.launch_helper(root, job)
     # The helper is waiting for the exact old PID; the running app exits (here: the test stops
@@ -220,6 +224,7 @@ def test_real_packaged_build_swap_in_temp_copy(tmp_path):
         assert (old_app / "_internal" / "new_only_probe.txt").read_bytes() == b"new-only"
         assert not (old_app / "_internal" / "old_only_probe.txt").exists()
         assert (old_app / "FragClip.exe").stat().st_mtime_ns != prep["old_exe_time"]
+        assert not (old_app / "RESTORE FRAGCLIP.cmd").exists()  # visible restore helper removed after success
         # User data inside the app folder and other user files are untouched.
         for rel, data in MARKERS.items():
             assert (old_app / rel).read_bytes() == data, f"user data changed: {rel}"
@@ -244,17 +249,25 @@ def test_real_packaged_build_failed_swap_restores_old_version(tmp_path):
     root = None
     try:
         root = stage_and_launch(prep, old_proc)
-        journal = wait_for(
-            lambda: (j := updater._read_journal(root)) and j.get("state") in ("rolled_back", "rollback_failed") and j,
-            timeout=150, interval=0.4,
-        )
-        if not journal or journal.get("state") != "rolled_back":
+
+        def settled() -> str | None:
+            # Either the journal still shows the finished rollback, or the restarted old app has
+            # already consumed it (it reads the journal at startup and removes the update folder).
+            if not root.exists():
+                return "gone"
+            state = (updater._read_journal(root) or {}).get("state")
+            return state if state in ("rolled_back", "rollback_failed") else None
+
+        result = wait_for(settled, timeout=150, interval=0.25)
+        if result == "rollback_failed":
             raise AssertionError("rollback did not complete:\n" + (diagnostics(root) if root.exists() else ""))
+        assert result in ("gone", "rolled_back"), f"rollback did not complete: {result!r}"
         # The broken new exe was removed and the original program files are back.
         assert (old_app / "FragClip.exe").stat().st_mtime_ns == prep["old_exe_time"]
         assert (old_app / "_internal" / "old_only_probe.txt").read_bytes() == b"old-only"
         assert not (old_app / "_internal" / "new_only_probe.txt").exists()
         assert (old_app / "README.txt").read_bytes() != b"new build readme"
+        assert not (old_app / "RESTORE FRAGCLIP.cmd").exists()  # removed after the completed rollback
         for rel, data in MARKERS.items():
             assert (old_app / rel).read_bytes() == data, f"user data changed: {rel}"
         # The previous version was started again by the helper and answers health.
