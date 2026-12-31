@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Spinner } from '../components/Feedback';
 import {
+  AlertIcon,
   CalendarIcon,
   CheckIcon,
   ClapperIcon,
@@ -10,16 +11,19 @@ import {
   FolderIcon,
   PlayIcon,
   SearchIcon,
+  SyncIcon,
   UploadIcon,
 } from '../components/Icons';
 import { MapThumb } from '../components/MapArt';
 import { StatusPill } from '../components/StatusPill';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import { useCs2Import } from '../hooks/useCs2Import';
 import { useMatchDetail } from '../hooks/useMatchDetail';
-import { useSteamSync } from '../hooks/useSteamSync';
+import { useFindRecentMatches } from '../hooks/useSteamAccount';
 import { useUploadDemo } from '../hooks/useUploadDemo';
 import type { MatchSummary } from '../types';
+import { STEAM_LOGIN_ERRORS } from '../utils/steam';
 import {
   formatAdr,
   formatInt,
@@ -104,17 +108,46 @@ function MatchCard({ match, selected }: { match: MatchSummary; selected: boolean
 export function MatchesPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const toast = useToast();
   const {
     status,
     matches,
     matchesLoaded,
     matchesError,
     refreshMatches,
+    refreshStatus,
     refreshTick,
   } = useApp();
   const { uploading, upload } = useUploadDemo();
-  const { syncing, sync } = useSteamSync();
   const { importing, importFromCs2 } = useCs2Import();
+  const { finding, error: recentError, clearError: clearRecentError, findRecent } = useFindRecentMatches();
+
+  const user = status?.user;
+  const signedIn = Boolean(user?.signed_in && user.steamid);
+  const steamConfigured = Boolean(status?.steam?.configured);
+  const syncConfiguredForAccount = Boolean(steamConfigured && (!signedIn || status?.steam?.steamid === user?.steamid));
+  const syncError = syncConfiguredForAccount && status?.steam?.error ? status.steam.error : null;
+
+  // Steam sign-in comes back to /partidas?steam=connected or ?steam_error=<code>: show it once, then clean the URL.
+  const handledSearch = useRef<string | null>(null);
+  useEffect(() => {
+    const search = location.search;
+    if (!search || handledSearch.current === search) return;
+    const params = new URLSearchParams(search);
+    const connected = params.get('steam');
+    const errorCode = params.get('steam_error');
+    if (!connected && !errorCode) return;
+    handledSearch.current = search;
+    if (connected === 'connected') {
+      toast.success('Signed in through Steam', 'Your recent matches are one click away.');
+      void refreshStatus();
+    } else if (errorCode) {
+      toast.error('Steam sign-in failed', STEAM_LOGIN_ERRORS[errorCode] ?? 'Steam sign-in failed. Try again.');
+    }
+    const target = id ? `/partidas/${encodeURIComponent(id)}` : '/partidas';
+    navigate(target, { replace: true });
+  }, [id, location.search, navigate, refreshStatus, toast]);
 
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
@@ -212,25 +245,79 @@ export function MatchesPage() {
   };
 
   const steam = status?.steam;
-  const steamConfigured = Boolean(steam?.configured);
 
   let syncedNode: ReactNode;
   if (!status) {
     syncedNode = <>checking Steam…</>;
-  } else if (!steam?.configured) {
-    syncedNode = (
+  } else if (!syncConfiguredForAccount) {
+    syncedNode = signedIn ? (
       <>
-        Steam optional · <Link to="/ajustes">set up</Link>
+        Full history sync off · <Link to="/ajustes#sync">optional</Link>
+      </>
+    ) : (
+      <>
+        Steam sign-in optional · <Link to="/ajustes#sync">advanced sync</Link>
       </>
     );
-  } else if (steam.error) {
+  } else if (steam?.error) {
     syncedNode = <span className="synced-err">last sync failed</span>;
-  } else if (steam.last_sync_at) {
+  } else if (steam?.last_sync_at) {
     syncedNode = <>synced {timeAgo(steam.last_sync_at)} · Valve Matchmaking</>;
   } else {
     syncedNode = <>connected · waiting for first sync</>;
   }
-  const syncedOk = Boolean(status && steam?.configured && !steam.error && steam.last_sync_at);
+  const syncedOk = Boolean(status && syncConfiguredForAccount && !steam?.error && steam?.last_sync_at);
+
+  const alertsNode = (
+    <>
+      {syncError ? (
+        <div className="inline-alert bad matches-alert sync-stopped" role="alert">
+          <AlertIcon size={15} />
+          <span>
+            <b>Full history sync stopped:</b> {syncError} Matches already found are kept.{' '}
+            <Link to="/ajustes#sync">Check your sync codes</Link>
+          </span>
+        </div>
+      ) : null}
+      {recentError ? (
+        <div className="inline-alert bad matches-alert" role="alert">
+          <AlertIcon size={15} />
+          <span>{recentError}</span>
+          <button type="button" className="icon-btn matches-alert-x" onClick={clearRecentError} aria-label="Dismiss">
+            <CloseIcon size={12} />
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+
+  // Optional second step after Steam sign-in: full match history sync (recent matches never depend on it).
+  const syncOfferNode =
+    signedIn && !syncConfiguredForAccount && !syncError ? (
+      <div className="sync-offer">
+        <span className="sync-offer-ic" aria-hidden="true">
+          <SyncIcon size={15} />
+        </span>
+        <span className="sync-offer-txt">
+          <b>Keep my full match history in sync</b>
+          <span>
+            Optional: add your match token, Authentication code and API key to import older matches too.{' '}
+            <b>Find my recent matches</b> keeps working without it.
+          </span>
+        </span>
+        <Link to="/ajustes#sync" className="btn sm sync-offer-btn">
+          Set up sync
+        </Link>
+      </div>
+    ) : null;
+
+  const noticesNode =
+    alertsNode || syncOfferNode ? (
+      <div className="matches-notices">
+        {alertsNode}
+        {syncOfferNode}
+      </div>
+    ) : null;
 
   const topBar = (
     <div className="top">
@@ -238,7 +325,7 @@ export function MatchesPage() {
       <span className="count" title="Total matches">
         {matchesLoaded ? formatInt(matches.length) : '—'}
       </span>
-      <span className={`synced${status && steam?.configured && steam.error ? ' bad' : ''}`}>{syncedOk ? <CheckIcon size={12} /> : <ClockIcon size={12} />}{syncedNode}</span>
+      <span className={`synced${status && steam?.error && syncConfiguredForAccount ? ' bad' : ''}`}>{syncedOk ? <CheckIcon size={12} /> : <ClockIcon size={12} />}{syncedNode}</span>
       <div className="grow" />
       <div className="search">
         <SearchIcon />
@@ -257,6 +344,18 @@ export function MatchesPage() {
           </button>
         ) : null}
       </div>
+      {signedIn ? (
+        <button
+          type="button"
+          className="btn sm primary find-btn"
+          onClick={() => void findRecent()}
+          disabled={finding}
+          title="Read your recent Valve matches from the Steam client (Steam running, CS2 closed). No demo is downloaded until you choose one."
+        >
+          {finding ? <Spinner size={13} /> : <SearchIcon size={14} />}
+          {finding ? 'Finding…' : 'Find my recent matches'}
+        </button>
+      ) : null}
       <button
         type="button"
         className="btn sm upload-btn"
@@ -305,6 +404,7 @@ export function MatchesPage() {
     return (
       <div className="matches-page">
         {topBar}
+        {noticesNode}
         <div className="content content-single">
           <div className="feedback-panel" role="alert">
             <div className="feedback-ic bad">
@@ -326,6 +426,7 @@ export function MatchesPage() {
     return (
       <div className="matches-page">
         {topBar}
+        {noticesNode}
         <div className="content content-single">
           <div className="boot-inline">
             <Spinner size={22} label="Loading matches" />
@@ -338,64 +439,102 @@ export function MatchesPage() {
 
   // ---- empty state (no matches) ----
   if (matches.length === 0) {
+    const secondaryActions = (
+      <>
+        <button type="button" className="btn lg" onClick={() => void importFromCs2()} disabled={importing}>
+          {importing ? <Spinner size={14} /> : <FolderIcon size={15} />}
+          {importing ? 'Importing from CS2…' : 'Import from CS2'}
+        </button>
+        <button
+          type="button"
+          className="btn lg"
+          onClick={() => fileRef.current?.click()}
+          disabled={uploading}
+        >
+          {uploading ? <Spinner size={14} /> : <UploadIcon size={15} />}
+          {uploading ? 'Uploading demo…' : 'Upload .dem file'}
+        </button>
+        <button type="button" className="btn lg" onClick={() => setCodeModalOpen(true)}>
+          <PlayIcon size={15} />
+          Paste share code
+        </button>
+      </>
+    );
     return (
       <div className="matches-page">
         {topBar}
+        {noticesNode}
         <div className="content content-single">
-          <div className="empty-hero">
-            <div className="empty-ic">
-              <ClapperIcon size={30} />
+          {signedIn && user ? (
+            <div className="empty-hero">
+              <div className="empty-ic">
+                <SearchIcon size={28} />
+              </div>
+              <h2>Find your recent matches</h2>
+              <p>
+                Read your latest Valve Matchmaking matches from the Steam client on this PC — no API key, no share code.
+                FragClip only lists them; a demo is downloaded when you click <b>Download demo</b> on a match.
+              </p>
+              <div className="empty-actions">
+                <button type="button" className="btn primary lg" onClick={() => void findRecent()} disabled={finding}>
+                  {finding ? <Spinner size={14} /> : <SearchIcon size={15} />}
+                  {finding ? 'Finding your matches…' : 'Find my recent matches'}
+                </button>
+              </div>
+              <p className="hint signin-note">
+                Keep <b>Steam running</b> and <b>CS2 closed</b>. You are signed in as{' '}
+                <b>{user.name?.trim() || 'Steam player'}</b>.
+              </p>
+              <div className="empty-divider">
+                <span>or bring a demo yourself</span>
+              </div>
+              <div className="empty-actions">{secondaryActions}</div>
+              <p className="hint">
+                <b>Import from CS2</b>: download the demo in-game under <b>Watch → Your Matches → Download</b> and FragClip
+                imports it from the <code>replays</code> folder. <b>Paste share code</b>: adds the match by its{' '}
+                <code>CSGO-…</code> code; then click <b>Download demo</b> with Steam running and CS2 closed.
+              </p>
+              <p className="hint signin-note">
+                Sign-in happens on Steam's own page; FragClip never sees your password and only gets your public SteamID.
+              </p>
             </div>
-            <h2>Start with a demo</h2>
-            <p>
-              Drag a <code>.dem</code> file anywhere on this screen, import the demos you downloaded
-              in CS2 or paste a <b>share code</b>. <b>No Steam login or credentials needed.</b>
-            </p>
-            <div className="empty-actions">
-              <button
-                type="button"
-                className="btn primary lg"
-                onClick={() => void importFromCs2()}
-                disabled={importing}
-              >
-                {importing ? <Spinner size={14} /> : <FolderIcon size={15} />}
-                {importing ? 'Importing from CS2…' : 'Import from CS2'}
-              </button>
-              <button
-                type="button"
-                className="btn lg"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-              >
-                {uploading ? <Spinner size={14} /> : <UploadIcon size={15} />}
-                {uploading ? 'Uploading demo…' : 'Upload .dem file'}
-              </button>
-              <button type="button" className="btn lg" onClick={() => setCodeModalOpen(true)}>
-                <PlayIcon size={15} />
-                Paste share code
-              </button>
+          ) : (
+            <div className="empty-hero">
+              <div className="empty-ic">
+                <ClapperIcon size={30} />
+              </div>
+              <h2>Your recent matches, right here</h2>
+              <p>
+                Sign in through Steam to list your recent Valve Matchmaking matches and pick which demos to download —
+                no API key or share code needed. Everything else keeps working without signing in.
+              </p>
+              <div className="empty-actions">
+                <a
+                  className="btn primary lg"
+                  href="/api/steam/login"
+                  title="Sign in on Steam's own page — FragClip never sees your password"
+                >
+                  Sign in through Steam
+                </a>
+              </div>
+              <p className="hint signin-note">
+                Sign-in happens on Steam's own page; FragClip never sees your password and only gets your public SteamID.
+              </p>
+              <div className="empty-divider">
+                <span>or bring a demo yourself</span>
+              </div>
+              <div className="empty-actions">{secondaryActions}</div>
+              <p className="hint">
+                <b>Import from CS2</b>: download the demo in-game under <b>Watch → Your Matches → Download</b> and FragClip
+                imports it from the <code>replays</code> folder. <b>Paste share code</b>: adds the match by its{' '}
+                <code>CSGO-…</code> code; then click <b>Download demo</b> with Steam running and CS2 closed.
+              </p>
+              <p className="hint">
+                Steam sign-in is optional; FragClip never sees your password. Automatic match-history sync with an API
+                key lives in <Link to="/ajustes#advanced">Settings → Advanced</Link>.
+              </p>
             </div>
-            <p className="hint">
-              <b>Import from CS2</b>: download the demo in-game under <b>Watch → Your Matches → Download</b> and FragClip
-              imports it from the <code>replays</code> folder. <b>Paste share code</b>: adds the match by its
-              <code>CSGO-…</code> code; then click <b>Download demo</b> with Steam running and CS2 closed.
-            </p>
-            <p className="hint">
-              {steamConfigured ? (
-                <>
-                  Want automatic sync for your matches?{' '}
-                  <button type="button" className="link-btn" onClick={() => void sync()} disabled={syncing}>
-                    {syncing ? 'Syncing…' : 'Sync Steam'}
-                  </button>
-                </>
-              ) : (
-                <>
-                  Automatic match sync through Steam is <Link to="/ajustes">optional</Link> — set it up in
-                  Settings if you want.
-                </>
-              )}
-            </p>
-          </div>
+          )}
         </div>
         {dropOverlay}
         {shareCodeModal}
@@ -463,6 +602,7 @@ export function MatchesPage() {
   return (
     <div className="matches-page">
       {topBar}
+      {noticesNode}
       <div className="content">
         <div className="list">
           <div className="listhead">

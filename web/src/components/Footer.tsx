@@ -5,10 +5,15 @@ export function Footer() {
   const { status } = useApp();
   const steam = status?.steam;
   const tools = status?.tools;
+  const user = status?.user;
+  const signedIn = Boolean(user?.signed_in && user.steamid);
+  const fullSyncOn = Boolean(signedIn && steam?.configured && steam.steamid === user?.steamid);
 
   let steamText = 'checking…';
   if (status) {
-    if (!steam?.configured) {
+    if (signedIn && !fullSyncOn) {
+      steamText = 'signed in';
+    } else if (!steam?.configured) {
       steamText = 'not configured';
     } else if (steam.error) {
       steamText = `last sync failed`;

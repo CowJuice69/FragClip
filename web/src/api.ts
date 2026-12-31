@@ -11,6 +11,7 @@ import type {
   MatchDetail,
   MatchSummary,
   PresetsResponse,
+  RecentMatchesResult,
   RenderResult,
   Settings,
   Status,
@@ -18,6 +19,7 @@ import type {
   SteamStatus,
   SyncResult,
   UploadResult,
+  UserStatus,
 } from './types';
 
 /**
@@ -50,6 +52,24 @@ export class ApiError extends Error {
       return Boolean((this.body as { needs_url?: unknown }).needs_url);
     }
     return false;
+  }
+
+  /** Fixed error code returned by some endpoints (e.g. sync setup: "wrong_api_key", "wrong_share_code"). */
+  get code(): string | null {
+    if (this.body && typeof this.body === 'object') {
+      const code = (this.body as { code?: unknown }).code;
+      return typeof code === 'string' ? code : null;
+    }
+    return null;
+  }
+
+  /** Field the error points at, when the backend can tell: "api_key" | "auth_code" | "match_token". */
+  get field(): string | null {
+    if (this.body && typeof this.body === 'object') {
+      const field = (this.body as { field?: unknown }).field;
+      return typeof field === 'string' ? field : null;
+    }
+    return null;
   }
 }
 
@@ -192,6 +212,19 @@ export const api = {
   },
   syncSteam(): Promise<SyncResult> {
     return request<SyncResult>('/api/steam/sync', { method: 'POST', body: {} });
+  },
+  logoutSteam(): Promise<{ user: UserStatus }> {
+    return request<{ user: UserStatus }>('/api/steam/logout', { method: 'POST', body: {} });
+  },
+  findRecentMatches(): Promise<RecentMatchesResult> {
+    return request<RecentMatchesResult>('/api/steam/recent-matches', { method: 'POST', body: {} });
+  },
+  /** Guided sync setup: tests the codes with one Steam request, then saves them for the signed-in account. */
+  setupSyncCodes(payload: { api_key?: string; auth_code?: string; match_token?: string }): Promise<{ steam: SteamStatus }> {
+    return request<{ steam: SteamStatus }>('/api/steam/sync-setup', { method: 'POST', body: payload });
+  },
+  removeSyncCodes(): Promise<{ steam: SteamStatus }> {
+    return request<{ steam: SteamStatus }>('/api/steam/credentials', { method: 'DELETE' });
   },
   addMatchByCode(shareCode: string): Promise<{ match: MatchSummary }> {
     return request<{ match: MatchSummary }>('/api/matches/code', {

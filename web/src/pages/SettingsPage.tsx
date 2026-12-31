@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, toApiError } from '../api';
 import { Spinner } from '../components/Feedback';
 import {
   AlertIcon,
   BoltIcon,
   CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
   DownloadIcon,
   GearIcon,
   InfoIcon,
@@ -14,11 +16,13 @@ import {
   WrenchIcon,
 } from '../components/Icons';
 import { JobProgress } from '../components/JobParts';
+import { SyncCodesStep } from '../components/SyncCodesStep';
 import { useApp } from '../context/AppContext';
 import { useToast } from '../context/ToastContext';
+import { useSteamLogout } from '../hooks/useSteamAccount';
 import { useSteamSync } from '../hooks/useSteamSync';
 import type { InstallableTool, SteamCredentialsPayload } from '../types';
-import { formatInt, isActiveJob, shortSteamId, timeAgo } from '../utils/format';
+import { formatInt, initials, isActiveJob, shortSteamId, timeAgo } from '../utils/format';
 
 interface SteamErrors {
   steamid?: string;
@@ -43,6 +47,7 @@ export function SettingsPage() {
   const { status, refreshStatus, jobs, trackJobs, refreshJobs } = useApp();
   const toast = useToast();
   const { syncing, sync } = useSteamSync();
+  const { signingOut, signOut } = useSteamLogout();
 
   const [apiKey, setApiKey] = useState('');
   const [steamid, setSteamid] = useState('');
@@ -52,10 +57,33 @@ export function SettingsPage() {
   const [savingSteam, setSavingSteam] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const scrolledToHash = useRef(false);
 
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
+
+  // Deep links from Matches (/ajustes#sync, /ajustes#advanced) scroll to the right section once it is rendered.
+  useEffect(() => {
+    if (!status || scrolledToHash.current) return;
+    const hash = window.location.hash;
+    if (!hash) return;
+    const target = hash.slice(1);
+    if (target === 'advanced') setAdvancedOpen(true);
+    let tries = 0;
+    const attempt = () => {
+      const element = document.getElementById(target);
+      if (element) {
+        scrolledToHash.current = true;
+        element.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      } else if (tries++ < 12) {
+        window.setTimeout(attempt, 80);
+      }
+    };
+    const timer = window.setTimeout(attempt, 60);
+    return () => window.clearTimeout(timer);
+  }, [status]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -63,8 +91,12 @@ export function SettingsPage() {
     setRefreshing(false);
   };
 
+  const user = status?.user;
+  const signedIn = Boolean(user?.signed_in && user.steamid);
   const steam = status?.steam;
   const tools = status?.tools;
+  const syncForAccount = Boolean(signedIn && steam?.configured && steam.steamid === user?.steamid);
+  const syncError = syncForAccount && steam?.error ? steam.error : null;
 
   const handleSaveSteam = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -238,25 +270,164 @@ export function SettingsPage() {
             <div className="inline-alert info" role="note">
               <InfoIcon size={15} />
               <span>
-                <b>You don't need to connect Steam to use FragClip.</b> The simplest way is to download the demo
-                in CS2 (Watch → Your Matches → Download) and click <b>Import from CS2</b> on the Matches screen — or
-                drag a <code>.dem</code> file / paste a share code. The credentials below are optional and
-                are only used to sync matches automatically.
+                <b>Steam sign-in is optional; FragClip never sees your password.</b> Sign in to list your recent matches
+                with one click, or skip it and import from CS2, upload a <code>.dem</code> file or paste a share code —
+                everything works without signing in.
               </span>
             </div>
 
-            {/* ============================= STEAM ============================= */}
-            <section className="card sec" aria-labelledby="sec-steam-title">
+            {/* ============================= STEAM ACCOUNT ============================= */}
+            <section className="card sec" aria-labelledby="sec-account-title">
               <div className="sec-head">
                 <div className="sec-title">
                   <span className="sec-ic">
                     <MonitorIcon size={18} />
                   </span>
                   <div>
-                    <h2 id="sec-steam-title">Automatic sync (Steam) — optional</h2>
+                    <h2 id="sec-account-title">Steam account</h2>
                     <p>
-                      With an API key, SteamID64 and Auth Code, FragClip fetches new Valve Matchmaking
-                      matches on its own and downloads the demos. Everything is stored only on this PC.
+                      Sign in through Steam to list your recent Valve Matchmaking matches on the Matches screen.
+                      Sign-in happens on Steam's own page; FragClip only gets your public SteamID.
+                    </p>
+                  </div>
+                </div>
+                <div className="sec-tools">
+                  <span className={`schip ${signedIn ? 'ok' : 'warn'}`}>
+                    <span className="d" aria-hidden="true" />
+                    {signedIn ? 'Signed in' : 'Not signed in'}
+                  </span>
+                </div>
+              </div>
+
+              {signedIn && user ? (
+                <div className="account-row">
+                  <div className="account-id">
+                    <span className="account-avatar" aria-hidden="true">
+                      {user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : initials(user.name)}
+                    </span>
+                    <div className="account-txt">
+                      <b>{user.name?.trim() || 'Steam player'}</b>
+                      <span>
+                        SteamID64 <code>{user.steamid}</code>
+                      </span>
+                    </div>
+                  </div>
+                  <button type="button" className="btn" onClick={() => void signOut()} disabled={signingOut}>
+                    {signingOut ? <Spinner size={14} /> : <CloseIcon size={13} />}
+                    {signingOut ? 'Signing out…' : 'Sign out'}
+                  </button>
+                  <p className="hint account-note">
+                    <InfoIcon size={14} />
+                    FragClip only stores your SteamID, public name and avatar from this sign-in. Signing out removes
+                    them; your matches and clips stay on this PC.
+                  </p>
+                </div>
+              ) : (
+                <div className="account-row account-row-off">
+                  <div className="sec-actions">
+                    <a
+                      className="btn primary"
+                      href="/api/steam/login"
+                      title="Sign in on Steam's own page — FragClip never sees your password"
+                    >
+                      Sign in through Steam
+                    </a>
+                    <span className="hint sec-actions-hint">
+                      <InfoIcon size={14} />
+                      <span>
+                        Sign-in happens on Steam's own page; FragClip never sees your password and only gets your public
+                        SteamID, name and avatar.
+                      </span>
+                    </span>
+                  </div>
+                  <p className="hint account-note">
+                    Without signing in you can still import from CS2, upload a .dem file, paste a share code or use the
+                    advanced API-key sync below.
+                  </p>
+                </div>
+              )}
+            </section>
+
+            {/* ============================= SYNC CODES (OPTIONAL) ============================= */}
+            <section className="card sec" id="sync" aria-labelledby="sec-sync-title">
+              <div className="sec-head">
+                <div className="sec-title">
+                  <span className="sec-ic">
+                    <SyncIcon size={18} />
+                  </span>
+                  <div>
+                    <h2 id="sec-sync-title">
+                      Keep my full match history in sync <span className="opt-chip">Optional</span>
+                    </h2>
+                    <p>
+                      “Find my recent matches” already lists your latest matches without any codes. Add these three
+                      codes only if you want FragClip to walk your older match history, on demand.
+                    </p>
+                  </div>
+                </div>
+                <div className="sec-tools">
+                  <span className={`schip ${syncError ? 'bad' : syncForAccount ? 'ok' : 'warn'}`}>
+                    <span className="d" aria-hidden="true" />
+                    {syncError ? 'Needs updating' : syncForAccount ? 'Sync on' : 'Optional · not set up'}
+                  </span>
+                  {syncForAccount ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void sync()}
+                      disabled={syncing}
+                      title="Fetch new matches from Valve Matchmaking"
+                    >
+                      <SyncIcon size={15} spin={syncing} />
+                      {syncing ? 'Syncing…' : 'Sync now'}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {syncError ? (
+                <div className="inline-alert bad" role="alert">
+                  <AlertIcon size={15} />
+                  <span>
+                    <b>Sync stopped:</b> {syncError} Matches already found are kept; nothing is retried automatically until
+                    you click <b>Save and continue</b> or <b>Sync now</b>.
+                  </span>
+                </div>
+              ) : null}
+
+              {signedIn && user ? (
+                <SyncCodesStep steam={steam!} user={user} />
+              ) : (
+                <div className="inline-note">
+                  <InfoIcon size={15} />
+                  <span>
+                    Sign in through Steam first — the sync uses your signed-in SteamID64, so you never type it. The
+                    section unlocks right after sign-in.
+                  </span>
+                </div>
+              )}
+
+              {syncForAccount && steam?.last_sync_at ? (
+                <p className="hint sync-last">
+                  <CheckIcon size={11} /> Last sync {timeAgo(steam.last_sync_at)} · {formatInt(status.stats?.matches ?? 0)}{' '}
+                  matches in your list.
+                </p>
+              ) : null}
+            </section>
+
+            {/* ============================= ADVANCED (manual API-key sync) ============================= */}
+            <section className="card sec" id="advanced" aria-labelledby="sec-advanced-title">
+              <div className="sec-head">
+                <div className="sec-title">
+                  <span className="sec-ic">
+                    <GearIcon size={18} />
+                  </span>
+                  <div>
+                    <h2 id="sec-advanced-title">Advanced</h2>
+                    <p>
+                      Manual automatic sync with an API key, Auth Code and share code — for advanced use. Here the
+                      SteamID64 is typed by hand; if you are signed in, the guided Sync codes section above already
+                      knows your SteamID64.
                     </p>
                   </div>
                 </div>
@@ -285,176 +456,191 @@ export function SettingsPage() {
                 </div>
               ) : null}
 
-              <div className="steam-summary">
-                <div className="summary-item">
-                  <span className="summary-label">Player</span>
-                  <span className="summary-value">
-                    {status.user?.name?.trim() || '—'}
-                    {steam?.steamid ? <span className="summary-sub"> · {shortSteamId(steam.steamid)}</span> : null}
-                  </span>
-                </div>
-                <div className="summary-item">
-                  <span className="summary-label">Last sync</span>
-                  <span className="summary-value">
-                    {steam?.last_sync_at ? timeAgo(steam.last_sync_at) : 'never synced'}
-                  </span>
-                </div>
-                <div className="summary-item">
-                  <span className="summary-label">Matches added</span>
-                  <span className="summary-value">{formatInt(status.stats?.matches ?? 0)}</span>
-                </div>
-              </div>
+              <details
+                className="adv-details"
+                open={advancedOpen}
+                onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+              >
+                <summary>
+                  <span>Automatic sync (Steam) — manual fields</span>
+                  <ChevronDownIcon size={12} />
+                </summary>
+                <div className="adv-body">
+                  <p className="hint adv-intro">
+                    With an API key, SteamID64 and Auth Code, FragClip can walk the share-code chain from a known share
+                    code (<code>GetNextMatchSharingCode</code>). Everything is stored only on this PC in the local
+                    credentials file and is never returned to the browser.
+                  </p>
 
-              <form className="steam-form" onSubmit={(event) => void handleSaveSteam(event)} noValidate>
-                <div className="form-grid form-grid-2">
-                  <label className="field">
-                    <span className="field-label">Steam API key</span>
-                    <input
-                      className="input"
-                      type="password"
-                      value={apiKey}
-                      onChange={(event) => setApiKey(event.target.value)}
-                      placeholder={steam?.api_key_set ? keepPlaceholder : 'Paste your Steam API key'}
-                      autoComplete="new-password"
-                      spellCheck={false}
-                    />
-                    <span className="field-state">
-                      <span className={`sdot ${steam?.api_key_set ? 'ok' : 'pend'}`} aria-hidden="true" />
-                      {steam?.api_key_set ? 'API key configured' : 'API key not configured'}
-                    </span>
-                    <span className="hint">
-                      Create yours at{' '}
-                      <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">
-                        steamcommunity.com/dev/apikey
-                      </a>{' '}
-                      (any domain works, e.g. <code>localhost</code>).
-                    </span>
-                  </label>
+                  <div className="steam-summary">
+                    <div className="summary-item">
+                      <span className="summary-label">Player</span>
+                      <span className="summary-value">
+                        {user?.name?.trim() || '—'}
+                        {steam?.steamid ? <span className="summary-sub"> · {shortSteamId(steam.steamid)}</span> : null}
+                      </span>
+                    </div>
+                    <div className="summary-item">
+                      <span className="summary-label">Last sync</span>
+                      <span className="summary-value">
+                        {steam?.last_sync_at ? timeAgo(steam.last_sync_at) : 'never synced'}
+                      </span>
+                    </div>
+                    <div className="summary-item">
+                      <span className="summary-label">Matches added</span>
+                      <span className="summary-value">{formatInt(status.stats?.matches ?? 0)}</span>
+                    </div>
+                  </div>
 
-                  <label className="field">
-                    <span className="field-label">SteamID64</span>
-                    <input
-                      className="input"
-                      type="text"
-                      inputMode="numeric"
-                      value={steamid}
-                      onChange={(event) => {
-                        setSteamid(event.target.value);
-                        if (errors.steamid) setErrors((prev) => ({ ...prev, steamid: undefined }));
-                      }}
-                      placeholder={steam?.steamid ? keepPlaceholder : '76561198000000000'}
-                      maxLength={24}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <span className="field-state">
-                      <span className={`sdot ${steam?.steamid ? 'ok' : 'pend'}`} aria-hidden="true" />
-                      {steam?.steamid ? (
-                        <>
-                          Current: <code>{steam.steamid}</code>
-                        </>
-                      ) : (
-                        'SteamID64 not set'
-                      )}
-                    </span>
-                    {errors.steamid ? (
-                      <span className="error-text" role="alert">
-                        {errors.steamid}
-                      </span>
-                    ) : (
-                      <span className="hint">
-                        It is 17 numeric digits. Copy it from{' '}
-                        <a href="https://steamid.io" target="_blank" rel="noreferrer">
-                          steamid.io
-                        </a>{' '}
-                        or from your Steam profile link.
-                      </span>
-                    )}
-                  </label>
+                  <form className="steam-form" onSubmit={(event) => void handleSaveSteam(event)} noValidate>
+                    <div className="form-grid form-grid-2">
+                      <label className="field">
+                        <span className="field-label">Steam API key</span>
+                        <input
+                          className="input"
+                          type="password"
+                          value={apiKey}
+                          onChange={(event) => setApiKey(event.target.value)}
+                          placeholder={steam?.api_key_set ? keepPlaceholder : 'Paste your Steam API key'}
+                          autoComplete="new-password"
+                          spellCheck={false}
+                        />
+                        <span className="field-state">
+                          <span className={`sdot ${steam?.api_key_set ? 'ok' : 'pend'}`} aria-hidden="true" />
+                          {steam?.api_key_set ? 'API key configured' : 'API key not configured'}
+                        </span>
+                        <span className="hint">
+                          Create yours at{' '}
+                          <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer">
+                            steamcommunity.com/dev/apikey
+                          </a>{' '}
+                          (any domain works, e.g. <code>localhost</code>).
+                        </span>
+                      </label>
 
-                  <label className="field">
-                    <span className="field-label">Auth Code</span>
-                    <input
-                      className="input"
-                      type="text"
-                      value={authCode}
-                      onChange={(event) => {
-                        setAuthCode(event.target.value);
-                        if (errors.authCode) setErrors((prev) => ({ ...prev, authCode: undefined }));
-                      }}
-                      placeholder={steam?.auth_code_set ? keepPlaceholder : 'AAAA-AAAAA-AAAA'}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <span className="field-state">
-                      <span className={`sdot ${steam?.auth_code_set ? 'ok' : 'pend'}`} aria-hidden="true" />
-                      {steam?.auth_code_set ? 'Auth Code set' : 'Auth Code not set'}
-                    </span>
-                    {errors.authCode ? (
-                      <span className="error-text" role="alert">
-                        {errors.authCode}
-                      </span>
-                    ) : (
-                      <span className="hint">
-                        At{' '}
-                        <a href="https://help.steampowered.com" target="_blank" rel="noreferrer">
-                          help.steampowered.com
-                        </a>{' '}
-                        → <b>Access to Your Match History</b>, copy the code in the
-                        <code>AAAA-AAAAA-AAAA</code> format.
-                      </span>
-                    )}
-                  </label>
+                      <label className="field">
+                        <span className="field-label">SteamID64</span>
+                        <input
+                          className="input"
+                          type="text"
+                          inputMode="numeric"
+                          value={steamid}
+                          onChange={(event) => {
+                            setSteamid(event.target.value);
+                            if (errors.steamid) setErrors((prev) => ({ ...prev, steamid: undefined }));
+                          }}
+                          placeholder={steam?.steamid ? keepPlaceholder : '76561198000000000'}
+                          maxLength={24}
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                        <span className="field-state">
+                          <span className={`sdot ${steam?.steamid ? 'ok' : 'pend'}`} aria-hidden="true" />
+                          {steam?.steamid ? (
+                            <>
+                              Current: <code>{steam.steamid}</code>
+                            </>
+                          ) : (
+                            'SteamID64 not set'
+                          )}
+                        </span>
+                        {errors.steamid ? (
+                          <span className="error-text" role="alert">
+                            {errors.steamid}
+                          </span>
+                        ) : (
+                          <span className="hint">
+                            It is 17 numeric digits. With Steam sign-in you never type it — this field is only for the
+                            manual setup.
+                          </span>
+                        )}
+                      </label>
 
-                  <label className="field">
-                    <span className="field-label">Known Share Code</span>
-                    <input
-                      className="input"
-                      type="text"
-                      value={shareCode}
-                      onChange={(event) => {
-                        setShareCode(event.target.value);
-                        if (errors.shareCode) setErrors((prev) => ({ ...prev, shareCode: undefined }));
-                      }}
-                      placeholder={steam?.known_share_code ? keepPlaceholder : 'CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <span className="field-state">
-                      <span className={`sdot ${steam?.known_share_code ? 'ok' : 'pend'}`} aria-hidden="true" />
-                      {steam?.known_share_code ? (
-                        <>
-                          Current: <code>{steam.known_share_code}</code>
-                        </>
-                      ) : (
-                        'No starting code set'
-                      )}
-                    </span>
-                    {errors.shareCode ? (
-                      <span className="error-text" role="alert">
-                        {errors.shareCode}
+                      <label className="field">
+                        <span className="field-label">Auth Code</span>
+                        <input
+                          className="input"
+                          type="password"
+                          value={authCode}
+                          onChange={(event) => {
+                            setAuthCode(event.target.value);
+                            if (errors.authCode) setErrors((prev) => ({ ...prev, authCode: undefined }));
+                          }}
+                          placeholder={steam?.auth_code_set ? keepPlaceholder : 'AAAA-AAAAA-AAAA'}
+                          autoComplete="new-password"
+                          spellCheck={false}
+                        />
+                        <span className="field-state">
+                          <span className={`sdot ${steam?.auth_code_set ? 'ok' : 'pend'}`} aria-hidden="true" />
+                          {steam?.auth_code_set ? 'Auth Code set' : 'Auth Code not set'}
+                        </span>
+                        {errors.authCode ? (
+                          <span className="error-text" role="alert">
+                            {errors.authCode}
+                          </span>
+                        ) : (
+                          <span className="hint">
+                            At{' '}
+                            <a href="https://help.steampowered.com" target="_blank" rel="noreferrer">
+                              help.steampowered.com
+                            </a>{' '}
+                            → <b>Access to Your Match History</b>, copy the code in the
+                            <code>AAAA-AAAAA-AAAA</code> format.
+                          </span>
+                        )}
+                      </label>
+
+                      <label className="field">
+                        <span className="field-label">Known Share Code</span>
+                        <input
+                          className="input"
+                          type="text"
+                          value={shareCode}
+                          onChange={(event) => {
+                            setShareCode(event.target.value);
+                            if (errors.shareCode) setErrors((prev) => ({ ...prev, shareCode: undefined }));
+                          }}
+                          placeholder={steam?.known_share_code ? keepPlaceholder : 'CSGO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'}
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                        <span className="field-state">
+                          <span className={`sdot ${steam?.known_share_code ? 'ok' : 'pend'}`} aria-hidden="true" />
+                          {steam?.known_share_code ? (
+                            <>
+                              Current: <code>{steam.known_share_code}</code>
+                            </>
+                          ) : (
+                            'No starting code set'
+                          )}
+                        </span>
+                        {errors.shareCode ? (
+                          <span className="error-text" role="alert">
+                            {errors.shareCode}
+                          </span>
+                        ) : (
+                          <span className="hint">
+                            On the same Steam Help page, copy the match token of a recent match
+                            (<code>CSGO-XXXXX-…</code>). Sync follows the chain from it.
+                          </span>
+                        )}
+                      </label>
+                    </div>
+
+                    <div className="sec-actions">
+                      <button type="submit" className="btn primary" disabled={savingSteam}>
+                        {savingSteam ? <Spinner size={14} /> : <CheckIcon size={13} />}
+                        {savingSteam ? 'Saving…' : 'Save credentials'}
+                      </button>
+                      <span className="hint sec-actions-hint">
+                        <InfoIcon size={14} />
+                        Secrets (API key and Auth Code) are stored only locally on this PC and are never returned
+                        to the browser. Blank fields are kept as they are.
                       </span>
-                    ) : (
-                      <span className="hint">
-                        In the same place (Steam Help → <b>Access to Your Match History</b>), copy the code of a
-                        recent match (<code>CSGO-XXXXX-…</code>). Sync follows the chain from it.
-                      </span>
-                    )}
-                  </label>
+                    </div>
+                  </form>
                 </div>
-
-                <div className="sec-actions">
-                  <button type="submit" className="btn primary" disabled={savingSteam}>
-                    {savingSteam ? <Spinner size={14} /> : <CheckIcon size={13} />}
-                    {savingSteam ? 'Saving…' : 'Save credentials'}
-                  </button>
-                  <span className="hint sec-actions-hint">
-                    <InfoIcon size={14} />
-                    Secrets (API key and Auth Code) are stored only locally on this PC and are never returned
-                    to the browser. Blank fields are kept as they are.
-                  </span>
-                </div>
-              </form>
+              </details>
             </section>
 
             {/* ============================= TOOLS ============================= */}

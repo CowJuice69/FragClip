@@ -32,6 +32,8 @@ export function useSteamSync(): { syncing: boolean; sync: () => Promise<void> } 
     } catch (error) {
       const err = toApiError(error);
       toast.error('Could not sync with Steam', err.detail);
+      // the backend stores which code stopped working (status.steam.error_field) for the badges
+      void refreshStatus();
       if (err.status === 400) navigate('/ajustes');
     } finally {
       setSyncing(false);

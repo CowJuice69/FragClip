@@ -89,7 +89,7 @@ export function ShareCodeModal({ onClose }: ShareCodeModalProps) {
           <div className="modal-note">
             <InfoIcon size={15} />
             <span>
-              No Steam login or credentials needed. After adding, click <b>Download demo</b> with
+              Steam sign-in is optional; FragClip never sees your password. After adding, click <b>Download demo</b> with
               Steam running and CS2 closed: FragClip resolves the link through the Game Coordinator. The demo link expires
               after about 1 month.
             </span>

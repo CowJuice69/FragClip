@@ -1,10 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { useSteamLogout } from '../hooks/useSteamAccount';
 import { useSteamSync } from '../hooks/useSteamSync';
+import type { UserStatus } from '../types';
 import { formatInt, initials, shortSteamId } from '../utils/format';
+import { Spinner } from './Feedback';
 import {
   BoltIcon,
   CalendarIcon,
+  ChevronDownIcon,
   ClapperIcon,
   GearIcon,
   QueueClockIcon,
@@ -16,6 +21,75 @@ function navClass({ isActive }: { isActive: boolean }): string | undefined {
   return isActive ? 'active' : undefined;
 }
 
+function UserMenu({ user }: { user: UserStatus }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { signingOut, signOut } = useSteamLogout();
+  const userName = user.name?.trim() || 'Steam player';
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className={`user user-signed${open ? ' open' : ''}`} ref={rootRef}>
+      <button
+        type="button"
+        className="user-btn"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={user.steamid ? `Signed in with Steam · SteamID64 ${user.steamid}` : 'Signed in with Steam'}
+      >
+        <span className="avatar" aria-hidden="true">
+          {user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : initials(userName)}
+        </span>
+        <span className="user-txt">
+          <span className="nm">{userName}</span>
+          <span className="id">{shortSteamId(user.steamid, 'Steam account')}</span>
+        </span>
+        <ChevronDownIcon size={11} />
+      </button>
+      {open ? (
+        <div className="user-menu" role="menu" aria-label="Steam account menu">
+          <div className="um-head">
+            <span className="um-name">{userName}</span>
+            <span className="um-id">{user.steamid ?? 'SteamID unavailable'}</span>
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="um-item"
+            onClick={() => {
+              setOpen(false);
+              void signOut();
+            }}
+            disabled={signingOut}
+          >
+            {signingOut ? <Spinner size={12} /> : <BoltIcon size={13} />}
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+          <p className="um-note">
+            Signing out removes your SteamID, name and avatar from FragClip. Your matches and clips stay on this PC.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function Header() {
   const { status, matches, clips, activeJobsCount } = useApp();
   const { syncing, sync } = useSteamSync();
@@ -24,11 +98,11 @@ export function Header() {
   const clipsCount = clips.length;
   const tools = status?.tools;
   const toolsOk = Boolean(tools && tools.hlae?.ok && tools.ffmpeg?.ok && tools.cs2?.ok);
-  const steamConfigured = Boolean(status?.steam?.configured);
-
-  const userName = status?.user?.name?.trim() || null;
-  const steamid = status?.user?.steamid ?? status?.steam?.steamid ?? null;
-  const hasUser = Boolean(userName || steamid);
+  const steam = status?.steam;
+  const user = status?.user;
+  const signedIn = Boolean(user?.signed_in && user.steamid);
+  // the advanced API-key sync only runs when its codes were saved for the signed-in account
+  const steamConfigured = Boolean(steam?.configured && (!signedIn || steam.steamid === user?.steamid));
 
   return (
     <header className="hdr">
@@ -97,33 +171,23 @@ export function Header() {
           className="btn sync-btn"
           onClick={() => void sync()}
           disabled={syncing}
-          title="Fetch new matches from Valve Matchmaking (optional automatic sync)"
+          title="Fetch new matches from Valve Matchmaking with your saved sync codes"
         >
           <SyncIcon spin={syncing} />
           {syncing ? 'Syncing…' : 'Sync Steam'}
         </button>
       ) : null}
 
-      {hasUser ? (
-        <div className="user" title={steamid ? `SteamID64: ${steamid}` : undefined}>
-          <div className="avatar" aria-hidden="true">
-            {initials(userName)}
-          </div>
-          <div className="user-txt">
-            <div className="nm">{userName ?? 'Player'}</div>
-            <div className="id">{shortSteamId(steamid, 'Steam not linked')}</div>
-          </div>
-        </div>
+      {signedIn && user ? (
+        <UserMenu user={user} />
       ) : (
-        <Link to="/ajustes" className="user user-off" title="Automatic Steam sync is optional — set it up in Settings">
-          <div className="avatar" aria-hidden="true">
-            ?
-          </div>
-          <div className="user-txt">
-            <div className="nm">Steam optional</div>
-            <div className="id">Auto sync off</div>
-          </div>
-        </Link>
+        <a
+          className="btn sm steam-signin"
+          href="/api/steam/login"
+          title="Sign in on Steam's own page — FragClip never sees your password"
+        >
+          Sign in through Steam
+        </a>
       )}
     </header>
   );

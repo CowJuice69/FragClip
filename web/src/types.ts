@@ -180,12 +180,30 @@ export interface SteamStatus {
   cursor: string | null;
   last_sync_at: string | null;
   error: string | null;
+  /** Structured code of the last sync failure ("wrong_share_code", "wrong_api_key", "wrong_auth_code", "steam_unavailable"). */
+  error_code?: string | null;
+  /** Field the last sync failure points at: "match_token" | "auth_code" | "api_key" | null. */
+  error_field?: SyncField | null;
+  /** Oldest share code derived from the recent matches already found for the signed-in account. */
+  suggested_share_code?: string | null;
 }
+
+export type SyncField = 'api_key' | 'auth_code' | 'match_token';
 
 export interface UserStatus {
   steamid: string | null;
   name: string | null;
   avatar: string | null;
+  signed_in: boolean;
+}
+
+export interface RecentMatchesResult {
+  added: number;
+  already_known: number;
+  skipped: number;
+  expired: number;
+  total: number;
+  matches: MatchSummary[];
 }
 
 export interface Status {
