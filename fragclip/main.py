@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db, maps, security
+from . import config, db, instance, maps, security
 from .services import analysis, demo_io, edl, ingest, jobs, matches, steam, tools
 from .sharecode import InvalidShareCode, decode_share_code
 
@@ -24,12 +24,17 @@ MAX_UPLOAD_BYTES = 600 * 1024 * 1024
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     config.ensure_dirs()
-    db.init_db()
-    jobs.manager.start()
+    already_held = instance.held()
+    if not instance.acquire():
+        raise RuntimeError("O FragClip já está aberto usando esta pasta de dados.")
     try:
+        db.init_db()
+        jobs.manager.start()
         yield
     finally:
         jobs.manager.stop()
+        if not already_held:
+            instance.release()
 
 
 app = FastAPI(title="FragClip", version=config.VERSION, lifespan=lifespan)

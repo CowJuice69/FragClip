@@ -71,6 +71,16 @@ def _error_dialog(message: str) -> None:
         pass
 
 
+def _open_running_instance(url: str | None, no_browser: bool) -> int:
+    """FragClip is already open: show it instead of starting a second job queue."""
+    if url is None or no_browser:
+        _safe_print(f"O FragClip já está aberto{f' em {url}' if url else ''}.")
+        return 1
+    _safe_print(f"O FragClip já está aberto; abrindo {url}")
+    webbrowser.open(url)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == [RENDER_HELPER_FLAG]:
@@ -86,10 +96,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        from . import config
+        from . import config, instance
 
         config.ensure_dirs()
         _setup_logging(config)
+        if not instance.acquire():
+            return _open_running_instance(instance.running_url(), args.no_browser)
         host = config.HOST = args.host or config.HOST
         preferred = args.port or config.PORT
         port = pick_port(host, preferred)
@@ -97,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         url = f"http://{display_host}:{port}/"
         if port != preferred:
             _safe_print(f"A porta {preferred} está em uso; usando {port}.")
+
+        instance.publish_url(url)
 
         import uvicorn
 

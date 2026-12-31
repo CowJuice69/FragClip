@@ -303,6 +303,21 @@ def update_job(job_id: int, **fields: Any) -> None:
         conn.close()
 
 
+def claim_job(job_id: int) -> bool:
+    """Atomically move a queued job to running; False when it is no longer queued."""
+    conn = connect()
+    try:
+        cur = conn.execute(
+            "UPDATE jobs SET status='running', started_at=?, phase='starting', progress=0.01, error=NULL"
+            " WHERE id=? AND status='queued'",
+            (now_iso(), job_id),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
 def get_job(job_id: int) -> sqlite3.Row | None:
     conn = connect()
     try:

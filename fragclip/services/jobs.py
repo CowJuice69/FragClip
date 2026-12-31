@@ -323,12 +323,8 @@ class JobManager:
 
     def _run(self, job_id: int) -> None:
         row = db.get_job(job_id)
-        if row is None or row["status"] != "queued":
+        if row is None or not db.claim_job(job_id):
             return
-        db.update_job(
-            job_id, status="running", started_at=db.now_iso(), phase="starting",
-            progress=0.01, error=None,
-        )
         ctx = JobContext(job_id)
         handler = HANDLERS.get(row["type"])
         try:

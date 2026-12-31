@@ -7,9 +7,12 @@ import sys
 def main() -> None:
     import uvicorn
 
-    from . import config
+    from . import config, instance
 
     config.ensure_dirs()
+    if not instance.acquire():
+        sys.exit(f"O FragClip já está aberto: {instance.running_url() or config.DATA_DIR}")
+    instance.publish_url(f"http://{config.HOST}:{config.PORT}/")
     print("FragClip — CS2 highlights (local)")
     print(f"  dados:  {config.DATA_DIR}")
     print(f"  config: {config.CONFIG_DIR}")
