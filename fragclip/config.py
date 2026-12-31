@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 
 # In a PyInstaller build the app lives next to FragClip.exe; bundled read-only

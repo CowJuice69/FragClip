@@ -146,7 +146,7 @@ The UI language is **English**.
 ### `GET /api/status`
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "user": { "steamid": "7656119…" | null, "name": "CowJuice" | null, "avatar": "https://avatars.steamstatic.com/…" | null, "signed_in": true },
   "steam": {
     "configured": true,

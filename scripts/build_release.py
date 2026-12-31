@@ -5,7 +5,7 @@ Usage (from the repo root, venv active):
     python scripts/build_release.py --skip-web # reuse existing web/dist
 
 Outputs:
-    dist/FragClip/FragClip.exe (+ _internal/)
+    dist/FragClip/FragClip.exe (+ _internal/, README.txt, LICENSE, THIRD_PARTY_NOTICES.txt, MAP_CREDITS.md)
     dist/FragClip-<version>-win64.zip
     dist/SHA256SUMS.txt
 """
@@ -23,6 +23,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from collect_licenses import collect_notices  # noqa: E402
 
 
 def version() -> str:
@@ -63,45 +66,83 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+# Top-level runtime folders that must never end up in the release zip: user data,
+# local credentials/settings, Steam session or sync codes, demos, clips, databases, logs.
+SKIP_TOP = {"data", "config", "logs", "demos", "clips", "work"}
+
+
 def zip_dir(folder: Path, zip_path: Path) -> None:
     """Zip the folder so that it extracts to ``FragClip/...`` (top-level folder preserved).
 
-    Runtime folders created by test runs next to the exe (``data/``, ``config/``) are skipped.
+    Runtime folders created by test runs next to the exe (``data/``, ``config/``) are skipped,
+    and local credential/session files are rejected outright.
     """
     if zip_path.exists():
         zip_path.unlink()
-    skip_top = {"data", "config"}
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for path in sorted(folder.rglob("*")):
             if not path.is_file():
                 continue
             rel = path.relative_to(folder)
-            if rel.parts and rel.parts[0] in skip_top:
+            if rel.parts and rel.parts[0].lower() in SKIP_TOP:
                 continue
+            lower = path.name.lower()
+            if lower.endswith((".local.json", ".db", ".sqlite", ".dem", ".dem.gz", ".dem.bz2", ".dem.zst", ".mp4")):
+                raise SystemExit(f"Refusing to package user data: {rel}")
             zf.write(path, arcname=str(Path(folder.name) / rel))
 
 
-QUICKSTART = """FragClip — CS2 highlights (portable)
-====================================
+QUICKSTART = """FragClip 0.2.0 — CS2 highlights (portable, pre-release)
+======================================================
 
 1. Extract this folder anywhere (e.g. Documents\\FragClip).
-2. Run FragClip.exe. The browser opens at http://127.0.0.1:8765
+2. Run FragClip.exe. Windows SmartScreen may warn because the exe is not digitally
+   signed: click "More info" -> "Run anyway". The browser opens at http://127.0.0.1:8765
    (nothing is sent to the internet; data stays in the data\\ folder next to the exe).
 3. In Settings -> Tools, click "Install tools" (HLAE, FFmpeg and CS2 plugin).
-4. In Matches, use one of these options (none requires a Steam login/credentials):
+4. In Matches, use one of these options (none requires a Steam login or credentials):
+   - Sign in through Steam (optional) -> Find my recent matches: lists the latest Valve
+     Matchmaking matches of the Steam client account; needs Steam running and CS2 closed.
+     FragClip never sees your password. The optional full-history sync codes are only
+     needed for older matches.
    - Import from CS2: imports the demos downloaded by the game under Watch -> Your Matches -> Download;
    - Upload demo: drag a .dem/.dem.gz/.dem.bz2/.dem.zst file onto the screen;
    - Paste share code: adds the match by its CSGO-... code and downloads the demo with Steam running.
 5. Pick the match, review the moments and click "Generate highlights".
 
-Requirements: Windows 10/11 x64, Counter-Strike 2 installed through Steam, Steam running to
-record clips (CS2 is launched with -insecure on a separate Windows desktop).
-Demos recorded on older CS2 versions may not open in the current game version.
+Requirements: Windows 10/11 x64, a dedicated GPU, Counter-Strike 2 installed through Steam,
+Steam running to record clips and to download demos (CS2 is launched with -insecure on a
+separate Windows desktop). Demos recorded on older CS2 versions may not open in the current
+game version.
+
+Known limitations (pre-release): recording a clip end to end with CS2 + HLAE has not been
+confirmed on a real match yet, and Find my recent matches / the guided sync codes have not
+been confirmed with a real match. Steam sign-in was confirmed by the owner.
+
+Your data: demos, clips, database and logs live in data\\ next to FragClip.exe; optional sync
+codes live in config\\credentials.local.json. Neither folder is part of this zip.
+Licences: see LICENSE, THIRD_PARTY_NOTICES.txt and MAP_CREDITS.md in this folder.
+Release notes: https://github.com/CowJuice69/FragClip/releases
 """
 
 
 def write_quickstart(exe_dir: Path) -> None:
     (exe_dir / "README.txt").write_text(QUICKSTART, encoding="utf-8")
+
+
+def write_license_files(exe_dir: Path) -> None:
+    """Bundle the project licence and the third-party licence texts in the release folder."""
+    shutil.copyfile(ROOT / "LICENSE", exe_dir / "LICENSE")
+    credits = ROOT / "web" / "public" / "maps" / "CREDITS.md"
+    if credits.is_file():
+        shutil.copyfile(credits, exe_dir / "MAP_CREDITS.md")
+    notices = collect_notices()
+    required = ("fastapi", "react", "valve corporation", "pillow", "demoparser2")
+    lowered = notices.lower()
+    missing = [name for name in required if name not in lowered]
+    if missing:
+        raise SystemExit(f"THIRD_PARTY_NOTICES.txt is missing bundled components: {', '.join(missing)}")
+    (exe_dir / "THIRD_PARTY_NOTICES.txt").write_text(notices, encoding="utf-8")
 
 
 def main() -> int:
@@ -128,6 +169,7 @@ def main() -> int:
         return 0
 
     write_quickstart(exe_dir)
+    write_license_files(exe_dir)
     zip_path = DIST / f"FragClip-{ver}-win64.zip"
     t1 = time.time()
     zip_dir(exe_dir, zip_path)

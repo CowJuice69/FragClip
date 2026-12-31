@@ -23,21 +23,31 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      - name: Check tag matches the project version and release notes exist
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python -c "import os, pathlib, sys; sys.path.insert(0, '.'); from fragclip import config; tag = os.environ['TAG']; expected = 'v' + config.VERSION; assert tag == expected, f'Tag {tag} does not match project version {expected}'; notes = pathlib.Path('docs/releases') / f'{tag}.md'; assert notes.is_file() and notes.stat().st_size > 0, f'Missing release notes: {notes}'; print(f'OK: tag {tag} matches version {config.VERSION} and {notes} exists')"
+
       - name: Install dependencies
         run: python -m pip install -e ".[dev]" pyinstaller
 
-      - name: Unit/API tests
+      - name: Unit/API tests (includes version consistency and release notes checks)
         run: python -m pytest
 
-      - name: Build web + FragClip.exe + zip + SHA256
+      - name: Build web + FragClip.exe + licence notices + zip + SHA256
         run: python scripts/build_release.py
 
-      - name: FragClip.exe smoke test (starts and answers /api/health)
+      - name: FragClip.exe smoke test (starts with --no-browser on temp data/config, answers /api/health and the UI)
         shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ github.ref_name }}
         run: |
           $exe = "dist\FragClip\FragClip.exe"
           $env:FRAGCLIP_DATA = Join-Path $env:RUNNER_TEMP "fc-data"
           $env:FRAGCLIP_CONFIG = Join-Path $env:RUNNER_TEMP "fc-cfg"
+          $env:FRAGCLIP_PORT = "8791"
           $p = Start-Process -FilePath $exe -ArgumentList "--no-browser", "--port", "8791" -PassThru
           $ok = $false
           try {
@@ -50,17 +60,48 @@ jobs:
             }
             if (-not $ok) { throw "FragClip.exe did not respond on /api/health" }
             Write-Host ("health ok: " + ($r | ConvertTo-Json -Compress))
-            $ui = Invoke-WebRequest "http://127.0.0.1:8791/partidas" -UseBasicParsing -TimeoutSec 10
-            if ($ui.StatusCode -ne 200) { throw "UI did not return 200" }
-            Write-Host "UI ok"
+            $wantVersion = $env:EXPECTED_VERSION.TrimStart("v")
+            if ($r.version -ne $wantVersion) { throw "Expected version $wantVersion, got $($r.version)" }
+
+            # Frontend routes keep their stable paths (/partidas, /biblioteca, /fila, /efeitos, /ajustes)
+            # after the English UI translation; the SPA shell must answer on each of them.
+            foreach ($route in @("/", "/partidas", "/biblioteca", "/fila", "/efeitos", "/ajustes")) {
+              $ui = Invoke-WebRequest ("http://127.0.0.1:8791" + $route) -UseBasicParsing -TimeoutSec 10
+              if ($ui.StatusCode -ne 200) { throw "UI route $route returned $($ui.StatusCode)" }
+              if ($ui.Content -notmatch '<div id="root">') { throw "UI route $route did not return the SPA shell" }
+            }
+            Write-Host "UI routes ok"
+
+            $maps = Invoke-RestMethod "http://127.0.0.1:8791/api/maps" -TimeoutSec 10
+            if (-not $maps -or $maps.Count -eq 0) { throw "/api/maps returned no maps" }
+            Write-Host "maps ok: $($maps.Count)"
           } finally {
             if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
           }
 
-      - name: Publish to GitHub Release
+          # Receipts: the zip must not carry user data and must bundle licence texts.
+          $zip = Get-ChildItem "dist\FragClip-*-win64.zip" | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try {
+            $names = $archive.Entries | ForEach-Object { $_.FullName }
+            foreach ($required in @("FragClip/FragClip.exe", "FragClip/README.txt", "FragClip/LICENSE", "FragClip/THIRD_PARTY_NOTICES.txt", "FragClip/MAP_CREDITS.md")) {
+              if ($names -notcontains $required) { throw "Zip is missing $required" }
+            }
+            # Only top-level runtime folders (next to FragClip.exe) are user data; nested package
+            # folders such as _internal/fragclip/data/maps.json or pyarrow test fixtures are fine.
+            $forbidden = $names | Where-Object { $_ -match '^FragClip/(data|config|logs|demos|clips|work)(/|$)' -or $_ -match '\.(db|sqlite|local\.json|dem|dem\.gz|dem\.bz2|dem\.zst|mp4|log)$' -or $_ -match '(^|/)(state\.json|credentials\.local\.json)$' }
+            if ($forbidden) { throw "Zip contains unexpected user data: $($forbidden -join ', ')" }
+            Write-Host "zip ok: $($names.Count) entries, $([math]::Round($zip.Length / 1MB, 1)) MB"
+          } finally {
+            $archive.Dispose()
+          }
+
+      - name: Publish pre-release to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: true
+          body_path: docs/releases/${{ github.ref_name }}.md
           files: |
             dist/FragClip-*-win64.zip
             dist/SHA256SUMS.txt
-          generate_release_notes: true
