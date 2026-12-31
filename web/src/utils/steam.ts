@@ -39,7 +39,7 @@ export const STEAM_LOGIN_ERRORS: Record<string, string> = {
 /** Sentence shown under a field whose saved code stopped working (or that failed the test). */
 export function syncBadgeSentence(field: SyncField, code: string | null | undefined, fallback: string | null | undefined): string {
   if (code === 'wrong_share_code' && field === 'match_token') {
-    return 'Steam rejected this match token. Paste a newer token from your Steam page — an older token walks further back.';
+    return 'Steam rejected this match token. Copy the current one from your Steam page and paste it here.';
   }
   if (code === 'wrong_auth_code' && field === 'auth_code') {
     return 'Steam rejected this Authentication code. Create or copy it again on the Steam page and paste it here.';
