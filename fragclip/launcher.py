@@ -14,6 +14,8 @@ import time
 import webbrowser
 from pathlib import Path
 
+RENDER_HELPER_FLAG = "--render-helper"
+
 
 def port_free(host: str, port: int) -> bool:
     if not (0 < port < 65536):
@@ -70,11 +72,18 @@ def _error_dialog(message: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == [RENDER_HELPER_FLAG]:
+        # FragClip.exe has no "python -m": the recorder re-runs the exe with this flag
+        from .services import win_desktop
+
+        return win_desktop.main(argv[1:])
+
     parser = argparse.ArgumentParser(prog="fragclip", description="FragClip — CS2 highlights (local)")
     parser.add_argument("--port", type=int, default=None, help="porta preferida (padrão 8765)")
     parser.add_argument("--host", default=None, help="endereço de escuta (padrão 127.0.0.1)")
     parser.add_argument("--no-browser", action="store_true", help="não abrir o navegador automaticamente")
-    args = parser.parse_args(argv if argv is not None else None)
+    args = parser.parse_args(argv)
 
     try:
         from . import config

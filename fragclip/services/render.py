@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config
+from ..launcher import RENDER_HELPER_FLAG
 from . import tools
 
 MIN_SAFE_TICK = 96
@@ -227,6 +228,13 @@ def build_hlae_args(hlae_exe: Path, cs2_exe: Path, demo_path: Path, width: int, 
     ]
 
 
+def build_helper_args(spec_path: Path) -> list[str]:
+    """Command line of the separate-desktop launcher (source checkout or FragClip.exe)."""
+    if config.IS_FROZEN:
+        return [sys.executable, RENDER_HELPER_FLAG, str(spec_path)]
+    return [sys.executable, "-m", "fragclip.services.win_desktop", str(spec_path)]
+
+
 # --------------------------------------------------------------------------- #
 # recording
 # --------------------------------------------------------------------------- #
@@ -309,7 +317,7 @@ def record(
                     spec_path = work_dir / "launch.json"
                     spec_path.write_text(json.dumps(spec), encoding="utf-8")
                     proc = subprocess.Popen(
-                        [sys.executable, "-m", "fragclip.services.win_desktop", str(spec_path)],
+                        build_helper_args(spec_path),
                         env=os.environ.copy(), cwd=str(config.ROOT),
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                     )
