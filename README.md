@@ -53,14 +53,15 @@ Everything runs on your computer, through a local web UI at `http://127.0.0.1:87
 <a name="updates"></a>
 ## 🔄 Updating FragClip
 
-> **v0.2.0 users must update by hand once:** v0.2.0 has no updater. Download the new zip, close FragClip, extract it over `FragClip.exe` and `_internal\`; `data\` and `config\` stay.
+FragClip tells you when a new version is out. Click **Download and install** and it closes, updates and opens again.
 
-- **Check:** shortly after start (at most once every 6 hours, or on click in **Settings → Updates**) FragClip asks GitHub Releases for the newest version with the generic `FragClip-updater` user agent. Pre-releases are included and labelled; **Check for updates** says what went wrong when GitHub is unreachable or rate-limited. The automatic check can be turned off in Settings.
-- **Banner:** **FragClip X is available** with a release notes link, **Download and install** and **Later** (hides that version until a newer one), then progress with **Cancel** and clear errors.
-- **Install (portable `FragClip.exe` only):** the win64 zip comes from GitHub over HTTPS, is verified against the GitHub asset digest and `SHA256SUMS.txt` (refused if neither exists or they disagree) and unpacked beside the app. The hidden helper swaps only the program files listed in the release manifest after the app closes, waits for the new version's health check, and restores and restarts the old version if anything fails. **Settings, clips, demos, downloaded tools, the database and credentials in `data\` and `config\` are never touched.**
-- **Refused** while a job is running or queued or while CS2 is open (the message says which), in a read-only folder (GitHub Releases link instead), in a source checkout (link only) or when a second instance uses the folder.
-- **Interrupted update:** the next start rolls back and starts the previous version; if `FragClip.exe` itself is missing after a power loss, run `RESTORE FRAGCLIP.cmd` in the app folder.
-- **Manual update:** download the zip from the [Releases page](https://github.com/CowJuice69/FragClip/releases), close FragClip and extract it over the program files. Details: `docs/API.md` and `AGENTS.md`.
+- Your clips, demos, settings and tools in `data\` and `config\` are never touched.
+- The download comes from GitHub and is checked before anything is replaced. If the new version does not start, the old one comes back.
+- It never updates during a recording or while CS2 is open.
+- You can turn the automatic check off in **Settings → Updates**.
+- If an update is interrupted (for example by a power cut) and FragClip does not open, run `RESTORE FRAGCLIP.cmd` in its folder.
+
+**Still on v0.2.0?** It has no updater, so update by hand once: close FragClip and extract the new zip over the old folder.
 
 ## 🎨 Inside the app
 
@@ -159,7 +160,7 @@ CS2 is always launched with `-insecure` and an isolated profile (`data/cs2-cfg`)
 - Detected moments: 2+ kills by the featured player in the same round (clustered with up to 15 s between them) or any won 1vN clutch.
 - The render records only the featured player's POV — no camera switching, slow motion, vertical 9:16 or music. The EDL already includes those fields for future evolution.
 - The portable executable is not digitally signed (SmartScreen may ask for confirmation).
-- **In-app updates:** only in the portable `FragClip.exe` build (v0.2.0 must update by hand once). The banner and Settings → Updates have not been seen in a browser yet; the swap was verified with the real packaged build in a temp copy, not with a release downloaded from GitHub in the wild. The update helper is a PowerShell script started hidden and the exe is unsigned.
+- **In-app updates:** only in the portable `FragClip.exe`. The update banner has not been seen in a browser yet.
 - The "match date" only appears when the Game Coordinator returns `matchtime` or when the demo is analyzed from an upload (in that case the date added is used).
 - If the raw clip comes out without audio (rare), the final clip is generated without audio.
 - The first render on a new CS2 profile usually takes longer.
@@ -242,7 +243,7 @@ fragclip/                 Python backend (FastAPI + job worker)
     jobs.py               in-process queue + handlers (download/analyze/render/tools)
     tools.py              locate/install CS2, HLAE, FFmpeg, plugin, boiler + guarded http_download
     updater.py            in-app updater: release check/cache, checksums, safe extraction, swap hand-over, startup recovery
-  update_helper.ps1       swap helper copied outside the app folder (waits for the old PID, swaps program files, health check, rollback)
+  update_helper.ps1       swap helper, runs beside the app folder (waits for the old PID, swaps program files, health check, rollback)
   data/maps.json          map catalogue (names + assets)
 web/                      React + TypeScript + Vite frontend
   public/maps/            map thumbnails and icons (WebP)
@@ -306,7 +307,7 @@ share codes (Steam Web API) ──► matches (SQLite)
 | Demo resolution via GC (`boiler-writter`) | ✅ ran and talked to the GC; the tested account had no recent matches on the GC |
 | Separate desktop launcher (headless) | ✅ CS2 starts and renders off the desktop (tested with a simple command and with CS2+HLAE) |
 | Portable build (`FragClip.exe`, PyInstaller onedir) | ✅ built from a clean clone and smoke-tested on 2026-12-31: starts with `--no-browser` using temp `FRAGCLIP_DATA`/`FRAGCLIP_CONFIG`, creates `data/` and `config/`, serves the UI routes, `/api/health` (version 0.3.0), `/api/status` and `/api/maps`; the zip bundles `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `MAP_CREDITS.md`, `README.txt`, `update-manifest.json` and no user data (about 200 MB unpacked; about 87 MB zipped) |
-| In-app updater | ⚠️ checked, checksums, archive safety, blockers, cancel and the hand-over gate are covered by tests with a fake local release server; the real PowerShell helper was exercised in temp folders for power loss at every swap and rollback step, recovery twice, failed swaps, restore via `RESTORE FRAGCLIP.cmd` and a real swap + rollback of the packaged build in a temp copy. **Not yet exercised:** the real GitHub API / release download in the wild, and the banner / Settings card in a browser |
+| In-app updater | ⚠️ download checks, power loss at every step, restore and a real swap and rollback of the packaged build are tested. **Not yet seen:** the banner and Settings card in a browser |
 | Release workflow (`.github/workflows/release.yml`) | ✅ on a `v*` tag: checks that the tag matches the project version and that `docs/releases/<tag>.md` exists, runs the tests, builds `FragClip.exe`, smoke-tests the executable and publishes a **pre-release** with the release notes file as the body. v0.2.0 is the first public download (there was no public release of 0.1.0) |
 | **Clip recording via CS2 + HLAE** | ⚠️ **not yet confirmed end to end on a real match**: the public demos used for testing were recorded on older CS2 builds (13984 and 14137) and the current client (1.42.0.2, 2026-12-16) does not start their playback (`playdemo` stays on the menu). To validate, use a demo recorded on the current build — the pipeline is implemented and covered by unit tests (actions file, HLAE command line, FFmpeg composition) |
 

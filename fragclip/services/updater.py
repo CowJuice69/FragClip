@@ -473,8 +473,6 @@ def start_auto_check(
     ``check_for_update`` itself enforces the setting and the 6-hour interval, so ticks are cheap.
     """
     cleanup_old_helper_dirs()
-    if not auto_check_enabled():
-        return
     stop = stop_event if stop_event is not None else _auto_stop
 
     def run() -> None:

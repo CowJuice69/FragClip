@@ -85,7 +85,7 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
           try {
             $names = $archive.Entries | ForEach-Object { $_.FullName }
-            foreach ($required in @("FragClip/FragClip.exe", "FragClip/README.txt", "FragClip/LICENSE", "FragClip/THIRD_PARTY_NOTICES.txt", "FragClip/MAP_CREDITS.md")) {
+            foreach ($required in @("FragClip/FragClip.exe", "FragClip/README.txt", "FragClip/LICENSE", "FragClip/THIRD_PARTY_NOTICES.txt", "FragClip/MAP_CREDITS.md", "FragClip/update-manifest.json")) {
               if ($names -notcontains $required) { throw "Zip is missing $required" }
             }
             # Only top-level runtime folders (next to FragClip.exe) are user data; nested package
